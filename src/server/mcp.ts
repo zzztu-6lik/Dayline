@@ -3,6 +3,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { dayKeyOf, fmtTime, startOfDayMs } from "../shared/datetime.ts";
 import type { ConflictChoice, DaylineEvent } from "../shared/types.ts";
 import { isRepeatRule, REPEAT_LABEL } from "../shared/recurrence.ts";
+import * as journal from "./journal.ts";
 import * as notes from "./notes.ts";
 import * as service from "./service.ts";
 import * as store from "./store.ts";
@@ -146,6 +147,23 @@ export const TOOL_DEFINITIONS = [
         markdown: { type: "string", description: "笔记正文，markdown 格式" },
       },
       required: ["event_id", "markdown"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "dayline_journal",
+    description:
+      "把「今天学了/做了什么」追加进当天的学习日记（一天一个 .md，只追加不覆盖）。用户在对话里回顾学到了什么、做完什么的时候用它，不要拿去建日程。会在日历当天留一条全天「学习日记」当锚点。",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        content: {
+          type: "string",
+          description: "这一段写什么。用户的原话能直接用就直接用，别改写成一堆套话",
+        },
+        source: { type: "string", description: "谁写的，例如 DSH / Kimi / 豆包，方便以后分辨" },
+      },
+      required: ["content"],
       additionalProperties: false,
     },
   },
@@ -319,6 +337,18 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       const event = matches[0];
       const view = notes.saveNote(event.id, markdown);
       return text(`✅ 已写入笔记 notes/${view.fileName}（${event.title}）`);
+    }
+
+    case "dayline_journal": {
+      const content = typeof args.content === "string" ? args.content : "";
+      const source = typeof args.source === "string" ? args.source : "对话";
+      if (!content.trim()) return text("content 不能为空", true);
+
+      const result = journal.appendJournal({ content, source });
+      const shown = result.file.split(/[\\/]/).slice(-3).join("/");
+      return text(
+        `✅ 已追加到 ${shown}（${result.dayKey}）\n日历上今天有「学习日记」这条锚点，点它的笔记图标能看到当天全文。`,
+      );
     }
 
     default:

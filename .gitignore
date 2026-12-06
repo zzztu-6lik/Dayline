@@ -2,6 +2,7 @@ node_modules/
 dist/
 data/
 notes/
+journal/
 *.db
 *.db-wal
 *.db-shm

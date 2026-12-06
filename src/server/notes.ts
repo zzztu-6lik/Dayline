@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dateLabel, fmtTime } from "../shared/datetime.ts";
 import type { DaylineEvent } from "../shared/types.ts";
 import { chatText, llmConfig } from "./llm.ts";
+import { journalRoot } from "./journal.ts";
 import * as store from "./store.ts";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -48,10 +49,26 @@ export interface NoteView {
   content: string;
 }
 
+/**
+ * notePath 有两种：普通笔记是文件名（落在 notes/），
+ * 学习日记是 `journal/YYYY-MM-DD.md`，落在 journal/。
+ */
+const JOURNAL_PREFIX = "journal/";
+
+export function resolveNotePath(notePath: string): string {
+  if (notePath.startsWith(JOURNAL_PREFIX)) {
+    const root = journalRoot();
+    const full = path.resolve(root, notePath.slice(JOURNAL_PREFIX.length));
+    if (full !== root && !full.startsWith(root + path.sep)) throw new Error("笔记路径非法");
+    return full;
+  }
+  return resolveNoteFile(notePath);
+}
+
 export function readNote(eventId: string): NoteView | null {
   const event = store.getEvent(eventId);
   if (!event?.notePath) return null;
-  const file = resolveNoteFile(event.notePath);
+  const file = resolveNotePath(event.notePath);
   if (!fs.existsSync(file)) return null;
   return {
     eventId,
@@ -66,7 +83,7 @@ export function saveNote(eventId: string, content: string): NoteView {
   if (!event) throw new Error("事件不存在");
 
   const fileName = event.notePath ?? fileNameFor(event);
-  const file = resolveNoteFile(fileName);
+  const file = resolveNotePath(fileName);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, content, "utf8");
 
@@ -77,7 +94,7 @@ export function saveNote(eventId: string, content: string): NoteView {
 export function removeNote(eventId: string): boolean {
   const event = store.getEvent(eventId);
   if (!event?.notePath) return false;
-  const file = resolveNoteFile(event.notePath);
+  const file = resolveNotePath(event.notePath);
   if (fs.existsSync(file)) fs.unlinkSync(file);
   store.setNotePath(eventId, null);
   return true;

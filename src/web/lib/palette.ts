@@ -45,6 +45,7 @@ export function dotClass(event: DaylineEvent): string {
 export function sourceLabel(source: string): string {
   if (source.startsWith("mcp")) return "AI 写入";
   if (source.startsWith("import")) return "对话导入";
+  if (source === "journal") return "学习日记";
   if (source === "seed") return "示例";
   return "手动";
 }

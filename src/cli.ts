@@ -80,6 +80,7 @@ const HELP = `Dayline CLI
   stop  --event <短id>               停掉一条重复日程（未来的删掉，过去的留着）
   note  --event <短id> (--markdown 文本 | --file 路径)
                                      给某条日程写学习笔记
+  journal --content 文本 [--source 谁]  追加进当天的学习日记（一天一个 .md）
   import --file 对话.md [--dry]      把一份对话记录抽成日程（--dry 只看不写）
   export --out backup.json           整库备份（不含密钥）
   restore --file backup.json --yes   从备份恢复（会清空当前数据）
@@ -252,6 +253,20 @@ async function main(): Promise<void> {
         console.log("   进待定的用 dayline pending 看，处理完再 resolve。");
       }
       process.exit(0);
+      break;
+    }
+
+    case "journal": {
+      const file = text(flags.file);
+      const content = file ? fs.readFileSync(path.resolve(file), "utf8") : text(flags.content);
+      if (!content?.trim()) {
+        console.error('要写点什么：dayline journal --content "今天学了 X"');
+        process.exit(1);
+      }
+      result = await runTool("dayline_journal", {
+        content,
+        source: text(flags.source) ?? "CLI",
+      });
       break;
     }
 

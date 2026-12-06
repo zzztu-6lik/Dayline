@@ -3,6 +3,7 @@ import path from "node:path";
 import { DAY_MS, addDays, dayKeyOf, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate, ConflictChoice, EventDraft, EventStatus } from "../shared/types.ts";
 import { extractCandidates } from "./extract.ts";
+import * as journal from "./journal.ts";
 import { listModelOptions, llmConfig, llmReady, resolveModel, testLlm } from "./llm.ts";
 import { lanAddress, lanEnabled } from "./net.ts";
 import * as notes from "./notes.ts";
@@ -287,6 +288,28 @@ export function createApi() {
         c.req.param("id"),
         typeof body?.source === "string" ? body.source : "",
       );
+      return c.json({ ok: true, ...result });
+    } catch (error) {
+      return c.json(badRequest((error as Error).message), 400);
+    }
+  });
+
+  app.get("/api/journal", (c) => {
+    const dayKey = c.req.query("day") ?? dayKeyOf(Date.now());
+    return c.json({ ok: true, dayKey, content: journal.readJournal(dayKey) });
+  });
+
+  app.post("/api/journal", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as {
+      content?: string;
+      source?: string;
+    } | null;
+    if (!body?.content?.trim()) return c.json(badRequest("content 不能为空"), 400);
+    try {
+      const result = journal.appendJournal({
+        content: body.content,
+        source: body.source ?? "网页",
+      });
       return c.json({ ok: true, ...result });
     } catch (error) {
       return c.json(badRequest((error as Error).message), 400);
