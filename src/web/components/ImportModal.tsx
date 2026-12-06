@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { Candidate } from "../../shared/types.ts";
-import { dateLabel, dayKeyOf, fmtTime } from "../../shared/datetime.ts";
+import { dateLabel, dayKeyOf, fmtTime, startOfDayMs } from "../../shared/datetime.ts";
 import { api, type CommitResponse } from "../lib/api.ts";
 import { Modal } from "./Modal.tsx";
 
@@ -240,6 +240,11 @@ export function ImportModal({ onClose, onDone }: Props) {
                         ? `${dayKeyOf(candidate.startMs)} 全天`
                         : `${dateLabel(candidate.startMs)} ${fmtTime(candidate.startMs)}`}
                     </span>
+                    {candidate.startMs < startOfDayMs(Date.now()) ? (
+                      <span className="shrink-0 rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-600">
+                        过去
+                      </span>
+                    ) : null}
                   </div>
                   {candidate.evidence ? (
                     <p className="mt-1 line-clamp-1 text-[11px] text-stone-400">{candidate.evidence}</p>

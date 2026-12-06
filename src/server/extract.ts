@@ -205,6 +205,8 @@ function cleanTitle(clause: string, tokens: string[], allDay: boolean): string {
   return rest
     .replace(/^[\s>*\-•·+□▢\[\]()（）\d.、)】「」"'“”]+/, "")
     .replace(/^[前中后]\s*/, "") // 「下午三点前把简历投出去」里的「前」
+    // 「下周四周五复习一下」这种一句里两个日期，第二个会残留在开头
+    .replace(/^(?:[上下本这]?(?:周|星期|礼拜)[一二三四五六日天])\s*/, "")
     .replace(/^[\s\-–—:：,，、]+/, "")
     .replace(/[\s\-–—:：,，、。！!？?；;.]+$/, "")
     .replace(/\s{2,}/g, " ")
@@ -212,19 +214,80 @@ function cleanTitle(clause: string, tokens: string[], allDay: boolean): string {
     .slice(0, 80);
 }
 
+/** 对话记录里每条消息前面的时间戳，形如 [2026-11-25 14:30] 或 2026/11/25 14:30 */
+const STAMP =
+  /^[\s]*[\[【（(]?\s*(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})[日号]?(?:[\s,T]+(\d{1,2})[:：](\d{2}))?\s*[\]】）)]?/;
+
+export interface Stamp {
+  ms: number;
+  rest: string;
+}
+
+/**
+ * 认一行开头是不是「消息时间戳」。
+ * 难点：`2026-12-09 10:00 面试` 也是这个形状，但它本身就是要抽的事件。
+ * 所以只有这三种情况才算时间戳：
+ *   1. 带括号（[..] / 【..】），书写上就是在标时间
+ *   2. 这一行只有时间，正文在下一行
+ *   3. 时间后面紧跟着「我：」「AI：」这类说话人
+ */
+export function leadingStamp(line: string): Stamp | null {
+  const match = line.match(STAMP);
+  if (!match) return null;
+
+  const rest = line.slice(match[0].length).trim();
+  const bracketed = /^\s*[\[【（(]/.test(line);
+  const speakerNext = /^(?:我|你|他|她|用户|助手|AI|ai|user|assistant|system|ChatGPT|GPT|Claude|Kimi|豆包|DeepSeek|Qwen|Human|Bot)\s*[:：]/.test(
+    rest,
+  );
+  if (!bracketed && rest !== "" && !speakerNext) return null;
+
+  const ms = new Date(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    match[4] ? Number(match[4]) : 0,
+    match[5] ? Number(match[5]) : 0,
+  ).getTime();
+  if (Number.isNaN(ms)) return null;
+
+  return { ms, rest };
+}
+
+/** 整段对话最早的一个时间戳，用来给模型当「这段对话发生在什么时候」 */
+export function findFirstStamp(text: string): number | null {
+  for (const rawLine of text.split(/\r?\n/)) {
+    const stamp = leadingStamp(rawLine);
+    if (stamp) return stamp.ms;
+  }
+  return null;
+}
+
 /**
  * 规则解析：只认「3月5日 15:00」「下周三 下午三点」这类显式写法。
- * 好处是零依赖、零联网、结果可预测；代价是不认「下周三下午三点左右吧」这种。
+ *
+ * 关键点：相对时间（周三、明天、下周）按**这条消息发出的那一刻**算，
+ * 不是按今天算——否则导入三个月前的对话，「这周三」会被算到下周去。
  */
 export function ruleExtract(text: string, nowMs = Date.now()): Candidate[] {
   const out: Candidate[] = [];
   const seen = new Set<string>();
+  let anchor = nowMs;
 
   for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith("#") || line.length > 200) continue;
+    let line = rawLine.trim();
+    if (!line) continue;
 
-    const date = findDate(line, nowMs);
+    const stamp = leadingStamp(rawLine);
+    if (stamp) {
+      anchor = stamp.ms;
+      line = stamp.rest;
+      if (!line) continue;
+    }
+
+    if (line.startsWith("#") || line.length > 200) continue;
+
+    const date = findDate(line, anchor);
     if (!date) continue;
 
     const time = findTime(line, date.ms);
@@ -257,14 +320,18 @@ const SYSTEM_PROMPT = `你是一个日程抽取器。输入是一段人与 AI �
 规则：
 1. 只抽取「要做的事」，不要抽取闲聊、建议、假设。
 2. 必须能推出具体日期；推不出日期就不要输出。
-3. 用户说「明天」「周五」这类相对时间，请结合下面给出的今天日期换算成绝对日期。
+3. 用户说「明天」「周五」这类相对时间，请以**下面给出的那个基准日**换算成绝对日期。
 4. title 要短，动词开头，例如「投递字节跳动实习」「复习第三章」。
-5. 没有具体时刻就设 all_day 为 true，start 为 null。`;
+5. 没有具体时刻就设 all_day 为 true，start 为 null。
+6. 原文里带着消息时间戳（形如 [2026-11-25 14:30]）时，相对时间以**那条消息的时间**为准，不要一律用今天的日期。`;
 
-function buildUserPrompt(text: string, nowMs: number): string {
-  const d = new Date(nowMs);
+function buildUserPrompt(text: string, anchorMs: number, fromStamp: boolean): string {
+  const d = new Date(anchorMs);
   const weekday = ["日", "一", "二", "三", "四", "五", "六"][d.getDay()];
-  return `今天是 ${dayKeyOf(nowMs)}（周${weekday}），时区 UTC${d.getTimezoneOffset() <= 0 ? "+" : "-"}${Math.abs(d.getTimezoneOffset() / 60)}。
+  const head = fromStamp
+    ? `这段对话发生在 ${dayKeyOf(anchorMs)}（周${weekday}）。相对时间请以这一天为基准。`
+    : `今天是 ${dayKeyOf(anchorMs)}（周${weekday}）。`;
+  return `${head}时区 UTC${d.getTimezoneOffset() <= 0 ? "+" : "-"}${Math.abs(d.getTimezoneOffset() / 60)}。
 
 对话记录：
 ---
@@ -272,7 +339,7 @@ ${text.slice(0, 12_000)}
 ---`;
 }
 
-function candidatesFromLlm(raw: unknown, nowMs: number): Candidate[] {
+function candidatesFromLlm(raw: unknown): Candidate[] {
   const events = (raw as { events?: unknown })?.events;
   if (!Array.isArray(events)) return [];
   const out: Candidate[] = [];
@@ -324,11 +391,15 @@ export async function extractCandidates(text: string, nowMs = Date.now()): Promi
   const trimmed = text.trim();
   if (!trimmed) return { candidates: [], engine: "rule" };
 
+  // 有消息时间戳就用它当基准，否则才用「今天」
+  const stamp = findFirstStamp(trimmed);
+  const anchor = stamp ?? nowMs;
+
   const config = llmConfig();
   if (config) {
     try {
-      const raw = await chatJson(SYSTEM_PROMPT, buildUserPrompt(trimmed, nowMs), config);
-      return { candidates: candidatesFromLlm(extractJsonBlock(raw), nowMs), engine: "llm" };
+      const raw = await chatJson(SYSTEM_PROMPT, buildUserPrompt(trimmed, anchor, stamp !== null), config);
+      return { candidates: candidatesFromLlm(extractJsonBlock(raw)), engine: "llm" };
     } catch (error) {
       return {
         candidates: ruleExtract(trimmed, nowMs),

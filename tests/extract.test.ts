@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ruleExtract } from "../src/server/extract.ts";
+import { leadingStamp, ruleExtract } from "../src/server/extract.ts";
 
 /** 2026-12-06 是周日，用来钉死「这周三」「下周三」的换算 */
 const NOW = new Date(2026, 11, 6, 10, 0, 0).getTime();
@@ -46,5 +46,34 @@ describe("ruleExtract：把对话拆成事件", () => {
     const thisWeek = new Date(events[0].startMs).getDate();
     const nextWeek = new Date(events[3].startMs).getDate();
     expect(nextWeek - thisWeek).toBe(7);
+  });
+});
+
+describe("历史对话按消息时间戳换算相对时间", () => {
+  it("带括号的时间戳会被认出来", () => {
+    const stamp = leadingStamp("[2026-11-25 14:30] 我：这周三投字节");
+    expect(stamp?.ms).toBe(new Date(2026, 10, 25, 14, 30).getTime());
+    expect(stamp?.rest).toBe("我：这周三投字节");
+  });
+
+  it("行首的完整日期是事件本身，不是消息时间戳", () => {
+    expect(leadingStamp("2026-12-09 10:00 面试")).toBeNull();
+  });
+
+  it("「这周三」按消息发出那天算，不是按今天算", () => {
+    // 2026-11-25 是周三；如果按 NOW（12-06 周日）算会变成 12-09
+    const events = ruleExtract("[2026-11-25 14:30] 我：这周三下午三点投字节", NOW);
+    expect(events).toHaveLength(1);
+    expect(events[0].startMs).toBe(new Date(2026, 10, 25, 15, 0).getTime());
+  });
+
+  it("时间戳单独一行、正文在下一行也能接上", () => {
+    const events = ruleExtract("2026-11-25 14:30\n我：这周三下午三点投字节", NOW);
+    expect(events[0].startMs).toBe(new Date(2026, 10, 25, 15, 0).getTime());
+  });
+
+  it("没有时间戳时仍然按今天算", () => {
+    const events = ruleExtract("我：这周三下午三点投字节", NOW);
+    expect(events[0].startMs).toBe(new Date(2026, 11, 9, 15, 0).getTime());
   });
 });
