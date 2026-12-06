@@ -11,6 +11,7 @@ import { PendingModal } from "./components/PendingModal.tsx";
 import { McpModal } from "./components/McpModal.tsx";
 import { SettingsModal } from "./components/SettingsModal.tsx";
 import { NoteModal } from "./components/NoteModal.tsx";
+import { StatsModal } from "./components/StatsModal.tsx";
 
 type ModalState =
   | { kind: "event"; event?: DaylineEvent; dayMs?: number }
@@ -18,6 +19,7 @@ type ModalState =
   | { kind: "pending" }
   | { kind: "mcp" }
   | { kind: "settings" }
+  | { kind: "stats" }
   | { kind: "note"; event: DaylineEvent }
   | null;
 
@@ -185,6 +187,13 @@ export default function App() {
             <button
               type="button"
               className="btn btn-ghost text-[13px]"
+              onClick={() => setModal({ kind: "stats" })}
+            >
+              统计
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost text-[13px]"
               onClick={() => setModal({ kind: "settings" })}
             >
               设置
@@ -345,6 +354,8 @@ export default function App() {
           }}
         />
       ) : null}
+
+      {modal?.kind === "stats" ? <StatsModal onClose={() => setModal(null)} /> : null}
 
       {toast ? (
         <div className="pointer-events-none fixed bottom-6 left-1/2 z-50 -translate-x-1/2">

@@ -5,12 +5,12 @@ import * as service from "./service.ts";
 const force = process.argv.includes("--force");
 
 const DEMO = [
-  { offset: 0, hour: 15, minute: 0, title: "投递字节跳动 · 后端实习", notes: "官网投递，简历 v3，附项目链接" },
-  { offset: 1, hour: 10, minute: 0, title: "复习《操作系统》第三章", notes: "进程调度 + 死锁" },
-  { offset: 2, allDay: true, title: "整理本周投递记录" },
-  { offset: 3, hour: 14, minute: 0, title: "面试：美团基础架构（线上）", notes: "腾讯会议，提前 10 分钟进" },
-  { offset: 4, hour: 20, minute: 0, title: "刷 LeetCode 每日一题" },
-  { offset: 5, allDay: true, title: "复盘：本周学习记录", notes: "把对话里没落地的待办补进日历" },
+  { offset: 0, hour: 15, minute: 0, title: "投递字节跳动 · 后端实习", notes: "官网投递，简历 v3，附项目链接", tag: "求职" },
+  { offset: 1, hour: 10, minute: 0, title: "复习《操作系统》第三章", notes: "进程调度 + 死锁", tag: "学习" },
+  { offset: 2, allDay: true, title: "整理本周投递记录", tag: "求职" },
+  { offset: 3, hour: 14, minute: 0, title: "面试：美团基础架构（线上）", notes: "腾讯会议，提前 10 分钟进", tag: "求职" },
+  { offset: 4, hour: 20, minute: 0, title: "刷 LeetCode 每日一题", tag: "学习" },
+  { offset: 5, allDay: true, title: "复盘：本周学习记录", notes: "把对话里没落地的待办补进日历", tag: "学习" },
 ];
 
 function countEvents(): number {
@@ -40,7 +40,7 @@ for (const item of DEMO) {
       endMs: item.allDay ? null : startMs + 3_600_000,
       notes: item.notes ?? "",
       source: "seed",
-      tags: item.offset <= 3 ? ["求职"] : ["学习"],
+      tags: [item.tag],
     },
     { batchLabel: "示例数据" },
   );

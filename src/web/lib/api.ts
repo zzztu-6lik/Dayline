@@ -77,11 +77,25 @@ export interface SettingsPayload {
   clearLlmKey?: boolean;
 }
 
+export interface StatsResponse {
+  from: number;
+  to: number;
+  minutesPlanned: number;
+  minutesDone: number;
+  byCategory: { tag: string; minutes: number; count: number }[];
+  byDay: { dayKey: string; minutes: number; count: number }[];
+  counts: { total: number; timed: number; allDay: number; done: number; skipped: number };
+  top: { id: string; title: string; dayKey: string; minutes: number }[];
+}
+
 export const api = {
   events: (from: number, to: number) =>
     request<{ events: DaylineEvent[] }>(`/api/events?from=${from}&to=${to}`),
 
   summary: () => request<SummaryResponse>("/api/summary"),
+
+  stats: (from: number, to: number) =>
+    request<StatsResponse>(`/api/stats?from=${from}&to=${to}`),
 
   pending: () => request<{ pending: PendingItem[] }>("/api/pending"),
 

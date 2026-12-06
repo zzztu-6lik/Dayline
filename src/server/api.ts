@@ -158,6 +158,14 @@ export function createApi() {
     return c.json({ ...outcome, ok: true });
   });
 
+  app.get("/api/stats", (c) => {
+    const from = toMs(c.req.query("from"));
+    const to = toMs(c.req.query("to"));
+    if (from === null || to === null) return c.json(badRequest("from/to 不是合法时间"), 400);
+    if (to <= from) return c.json(badRequest("to 必须晚于 from"), 400);
+    return c.json({ ok: true, ...service.computeStats(from, to) });
+  });
+
   app.post("/api/import/parse", async (c) => {
     const body = (await c.req.json().catch(() => null)) as { text?: string; fileName?: string } | null;
     if (!body || typeof body.text !== "string") return c.json(badRequest("缺少 text"), 400);
@@ -192,8 +200,7 @@ export function createApi() {
     return c.json(outcome, outcome.ok ? 200 : 409);
   });
 
-  app.get("/api/summary", (c) => {
-    const snapshot = service.todaySnapshot();
+  app.get("/api/summary", (c) => {    const snapshot = service.todaySnapshot();
     return c.json({
       ok: true,
       ...snapshot,

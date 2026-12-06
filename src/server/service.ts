@@ -393,3 +393,91 @@ export function overdueEvents(): DaylineEvent[] {
 export function weekEndFrom(fromMs: number): number {
   return addDays(startOfDayMs(fromMs), 7);
 }
+
+// ---------------------------------------------------------------- 时长统计
+
+export interface StatsCategory {
+  tag: string;
+  minutes: number;
+  count: number;
+}
+
+export interface StatsDay {
+  dayKey: string;
+  minutes: number;
+  count: number;
+}
+
+export interface StatsResult {
+  from: number;
+  to: number;
+  /** 计时事件的计划总时长（不含全天事件） */
+  minutesPlanned: number;
+  /** 已经打了勾的那部分 */
+  minutesDone: number;
+  byCategory: StatsCategory[];
+  byDay: StatsDay[];
+  counts: { total: number; timed: number; allDay: number; done: number; skipped: number };
+  top: { id: string; title: string; dayKey: string; minutes: number }[];
+}
+
+/**
+ * 只统计"有开始和结束时间"的事件。
+ * 全天事件没有时长概念，单独计数，不掺进小时数里——否则一天就算 24 小时。
+ */
+export function computeStats(fromMs: number, toMs: number): StatsResult {
+  const events = rangeEvents(fromMs, toMs);
+
+  const byCategory = new Map<string, StatsCategory>();
+  const byDay = new Map<string, StatsDay>();
+  const top: StatsResult["top"] = [];
+
+  let minutesPlanned = 0;
+  let minutesDone = 0;
+  let timed = 0;
+  let allDay = 0;
+  let done = 0;
+  let skipped = 0;
+
+  for (const event of events) {
+    if (event.status === "done") done += 1;
+    if (event.status === "skipped") skipped += 1;
+    if (event.allDay) {
+      allDay += 1;
+      continue;
+    }
+
+    const minutes = Math.max(0, Math.round((event.endMs - event.startMs) / 60_000));
+    timed += 1;
+    if (event.status === "skipped") continue;
+
+    minutesPlanned += minutes;
+    if (event.status === "done") minutesDone += minutes;
+
+    const tag = event.tags[0] ?? "生活";
+    const cat = byCategory.get(tag) ?? { tag, minutes: 0, count: 0 };
+    cat.minutes += minutes;
+    cat.count += 1;
+    byCategory.set(tag, cat);
+
+    const day = byDay.get(event.dayKey) ?? { dayKey: event.dayKey, minutes: 0, count: 0 };
+    day.minutes += minutes;
+    day.count += 1;
+    byDay.set(event.dayKey, day);
+
+    top.push({ id: event.id, title: event.title, dayKey: event.dayKey, minutes });
+  }
+
+  top.sort((a, b) => b.minutes - a.minutes);
+
+  return {
+    from: fromMs,
+    to: toMs,
+    minutesPlanned,
+    minutesDone,
+    byCategory: [...byCategory.values()].sort((a, b) => b.minutes - a.minutes),
+    byDay: [...byDay.values()].sort((a, b) => a.dayKey.localeCompare(b.dayKey)),
+    counts: { total: events.length, timed, allDay, done, skipped },
+    top: top.slice(0, 5),
+  };
+}
