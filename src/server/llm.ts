@@ -87,6 +87,27 @@ async function chat(
   config: LlmConfig,
   options: { json?: boolean; timeoutMs?: number } = {},
 ): Promise<string> {
+  if (!options.json) return rawChat(system, user, config, options);
+
+  try {
+    return await rawChat(system, user, config, options);
+  } catch (error) {
+    // 本地推理服务（vLLM / llama.cpp / 部分 LM Studio 版本）可能不认 response_format，
+    // 直接 400。退回纯文本模式，靠 extractJsonBlock 自己抠 JSON。
+    const message = (error as Error).message;
+    if (/response_format|json_object|\b(400|422)\b/i.test(message)) {
+      return rawChat(system, user, config, { ...options, json: false });
+    }
+    throw error;
+  }
+}
+
+async function rawChat(
+  system: string,
+  user: string,
+  config: LlmConfig,
+  options: { json?: boolean; timeoutMs?: number } = {},
+): Promise<string> {
   const res = await fetch(endpointOf(config.baseUrl), {
     method: "POST",
     headers: {
