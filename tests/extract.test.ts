@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { ruleExtract } from "../src/server/extract.ts";
+
+/** 2026-12-06 是周日，用来钉死「这周三」「下周三」的换算 */
+const NOW = new Date(2026, 11, 6, 10, 0, 0).getTime();
+
+const TRANSCRIPT = `我：我想投字节跳动的后端实习，你帮我看看简历怎么改？
+AI：可以。你的项目里有 RPC 框架，建议把 QPS 从 1.2k 提到 4k 这个结果写在第一条。
+    另外这周三下午三点前把简历投出去，走官网内推链接会快一些。
+我：好。那这几天我还想复习一下操作系统。
+AI：那周四 10:00 复习进程调度那一章，重点是时间片轮转和多级反馈队列。
+    周五全天整理一下这周的投递记录，顺便把美团也投了。
+我：面完大概什么时候能有结果？
+AI：一般一周内。你可以下周三下午 2:00 跟进一下进度，别忘了。`;
+
+describe("ruleExtract：把对话拆成事件", () => {
+  const events = ruleExtract(TRANSCRIPT, NOW);
+
+  it("抽出四件事", () => {
+    expect(events).toHaveLength(4);
+  });
+
+  it("标题只保留真正要做的那一小句", () => {
+    expect(events.map((event) => event.title)).toEqual([
+      "把简历投出去",
+      "复习进程调度那一章",
+      "整理一下这周的投递记录",
+      "跟进一下进度",
+    ]);
+  });
+
+  it("该全天的全天，该有时间的有时刻", () => {
+    expect(events.map((event) => event.allDay)).toEqual([false, false, true, false]);
+  });
+
+  it("时刻按中文说法换算正确", () => {
+    const hours = events.filter((event) => !event.allDay).map((event) => new Date(event.startMs).getHours());
+    expect(hours).toEqual([15, 10, 14]);
+  });
+
+  it("对话里的闲聊不会被误抽", () => {
+    expect(ruleExtract("我：我想投字节跳动的后端实习，你帮我看看简历怎么改？", NOW)).toHaveLength(0);
+  });
+
+  it("「下周三」比「这周三」晚一周", () => {
+    const thisWeek = new Date(events[0].startMs).getDate();
+    const nextWeek = new Date(events[3].startMs).getDate();
+    expect(nextWeek - thisWeek).toBe(7);
+  });
+});

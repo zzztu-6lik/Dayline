@@ -165,11 +165,12 @@ export function cnToNumber(raw: string): number | null {
 }
 
 const SPEAKER = /^\s*(?:我|你|他|她|AI|ai|用户|助手|机器人|面试官|user|assistant|system|ChatGPT|GPT|Claude|Kimi|豆包|文心|通义|DeepSeek|Qwen)\s*[:：]\s*/;
-const FILLER = /^(?:好|嗯|行|OK|ok)[，,、\s]+|^(?:另外|还有|然后|顺便|接着|建议你|建议|记得|别忘了|要记得|可以|需要)\s*[，,]?\s*/;
+const FILLER =
+  /^(?:好|嗯|行|OK|ok)[，,、\s]+|^(?:那(?:就|么)?|然后|另外|还有|顺便|接着|建议你|建议|记得|别忘了|要记得|你可以|可以|需要|先|把|要)\s*[，,]?\s*/;
 
 function stripLead(segment: string): string {
   let rest = segment;
-  for (let i = 0; i < 3; i += 1) {
+  for (let i = 0; i < 4; i += 1) {
     const next = rest.replace(SPEAKER, "").replace(FILLER, "");
     if (next === rest) break;
     rest = next;
@@ -177,13 +178,33 @@ function stripLead(segment: string): string {
   return rest;
 }
 
-function cleanTitle(line: string, tokens: string[]): string {
-  let rest = stripLead(line);
+/**
+ * 一条话里可能有好几个小句，只有带时间标记的那一小句才是这件事本身。
+ * 「另外这周三下午三点前把简历投出去，走官网内推链接会快一些」
+ *   → 取「另外这周三下午三点前把简历投出去」。
+ */
+function pickClause(line: string, needles: string[]): string {
+  const parts = line
+    .split(/[，。；！？,;!?]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length <= 1) return line;
+  for (const part of parts) {
+    if (needles.some((needle) => needle && part.includes(needle))) return part;
+  }
+  return line;
+}
+
+function cleanTitle(clause: string, tokens: string[], allDay: boolean): string {
+  let rest = stripLead(clause);
   for (const token of tokens) {
     if (token) rest = rest.replace(token, " ");
   }
-  return stripLead(rest)
+  rest = stripLead(rest);
+  if (allDay) rest = rest.replace(/^\s*全天\s*/, "");
+  return rest
     .replace(/^[\s>*\-•·+□▢\[\]()（）\d.、)】「」"'“”]+/, "")
+    .replace(/^[前中后]\s*/, "") // 「下午三点前把简历投出去」里的「前」
     .replace(/^[\s\-–—:：,，、]+/, "")
     .replace(/[\s\-–—:：,，、。！!？?；;.]+$/, "")
     .replace(/\s{2,}/g, " ")
@@ -207,7 +228,9 @@ export function ruleExtract(text: string, nowMs = Date.now()): Candidate[] {
     if (!date) continue;
 
     const time = findTime(line, date.ms);
-    const title = cleanTitle(line, [date.matched, ...(time?.matched ?? [])]);
+    const allDay = !time;
+    const clause = pickClause(line, [date.matched, ...(time?.matched ?? [])]);
+    const title = cleanTitle(clause, [date.matched, ...(time?.matched ?? [])], allDay);
     if (!title || title.length < 2) continue;
 
     const startMs = time ? time.startMs : startOfDayMs(date.ms);
@@ -219,7 +242,7 @@ export function ruleExtract(text: string, nowMs = Date.now()): Candidate[] {
       title,
       startMs,
       endMs: time?.endMs ?? null,
-      allDay: !time,
+      allDay: time === null,
       notes: "",
       confidence: Math.min(0.95, date.confidence * (time ? 0.95 : 0.72)),
       evidence: line,
