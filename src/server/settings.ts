@@ -3,12 +3,17 @@ import { getDb } from "./db.ts";
 export interface Settings {
   /** 每日早报开关 */
   pushEnabled: boolean;
-  /** 推送地址：Bark / ntfy / 飞书 / 企业微信机器人 / 任意 webhook */
+  /** 推送地址或 SendKey：微信（Server酱）/ Bark / ntfy / 飞书 / 企业微信 / 任意 webhook */
   pushUrl: string;
   /** 每天几点发，HH:mm */
   pushTime: string;
   /** 最近一次成功发送的日期键，用来保证一天只发一次 */
   pushLastSent: string;
+  /** 最近一次尝试发送的时间，用来做失败后的退避，别把免费额度刷光 */
+  pushLastAttempt: string;
+  /** 尝试次数按天记：Webhook 类服务失败也计费，一天最多试几次 */
+  pushAttemptDay: string;
+  pushAttemptCount: number;
 }
 
 interface SettingRow {
@@ -31,6 +36,9 @@ export function getSettings(): Settings {
     pushUrl: url,
     pushTime: pick("pushTime", (process.env.DAYLINE_PUSH_TIME ?? "08:00").trim()),
     pushLastSent: pick("pushLastSent", ""),
+    pushLastAttempt: pick("pushLastAttempt", ""),
+    pushAttemptDay: pick("pushAttemptDay", ""),
+    pushAttemptCount: Number(pick("pushAttemptCount", "0")) || 0,
   };
 }
 

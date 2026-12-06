@@ -5,6 +5,10 @@ import { getSettings, saveSettings } from "./settings.ts";
 const TICK_MS = 30_000;
 /** 电脑晚开机几小时也补发，但太晚了就别打扰了 */
 const CATCH_UP_MS = 6 * 60 * 60 * 1000;
+/** 失败后至少隔这么久再试 */
+const RETRY_COOLDOWN_MS = 10 * 60 * 1000;
+/** 一天最多尝试几次（失败也消耗对方额度） */
+const MAX_ATTEMPTS_PER_DAY = 3;
 
 export interface DigestRun {
   sent: boolean;
@@ -32,6 +36,7 @@ export async function runDigest(
 
   const now = Date.now();
   const today = dayKeyOf(now);
+  let attemptsToday = settings.pushAttemptDay === today ? settings.pushAttemptCount : 0;
 
   if (!options.force) {
     if (!settings.pushEnabled) return { sent: false, reason: "早报没开启" };
@@ -39,6 +44,22 @@ export async function runDigest(
     if (now < target) return { sent: false, reason: `还没到 ${settings.pushTime}` };
     if (now - target > CATCH_UP_MS) return { sent: false, reason: "已经过了补发时间" };
     if (settings.pushLastSent === today) return { sent: false, reason: "今天已经发过了" };
+
+    // 失败也计费（Server酱 免费版每天 5 条），所以不能让 30 秒一次的 tick 无限重试
+    if (attemptsToday >= MAX_ATTEMPTS_PER_DAY) {
+      return { sent: false, reason: `今天已经试过 ${MAX_ATTEMPTS_PER_DAY} 次，明天再试` };
+    }
+    const lastAttempt = Date.parse(settings.pushLastAttempt || "");
+    if (Number.isFinite(lastAttempt) && now - lastAttempt < RETRY_COOLDOWN_MS) {
+      return { sent: false, reason: "刚失败过，等一会儿再试" };
+    }
+
+    attemptsToday += 1;
+    saveSettings({
+      pushAttemptDay: today,
+      pushAttemptCount: attemptsToday,
+      pushLastAttempt: new Date(now).toISOString(),
+    });
   }
 
   const digest = buildDigest(now);

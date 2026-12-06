@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, type PushKind, type Settings } from "../lib/api";
+import { detectKind, isAcceptablePushInput, type PushKind } from "../../shared/push.ts";
+import { api, type Settings } from "../lib/api";
 import { Modal } from "./Modal";
 
 const KIND_LABEL: Record<PushKind, string> = {
@@ -14,7 +15,7 @@ const KIND_LABEL: Record<PushKind, string> = {
 const EXAMPLES = [
   {
     kind: "推荐 · 全平台",
-    text: "微信：打开 sct.ftqq.com 扫码登录，把 SCT 开头那串 SendKey 粘进来就行，不用自己拼地址。iPhone、安卓都不用装 App",
+    text: "微信：打开 sct.ftqq.com 扫码登录，把 SCT 开头那串 SendKey 粘进来就行，不用自己拼地址。iPhone、安卓都不用装 App（免费版每天 5 条，早报一天只用 1 条）",
   },
   {
     kind: "不想用第三方",
@@ -37,17 +38,16 @@ interface Props {
 
 export function SettingsModal({ onClose, onSaved }: Props) {
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [kind, setKind] = useState<PushKind | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+
+  // 渠道跟着输入框实时变，不用先保存才知道自己填的是什么
+  const kind: PushKind | null = settings?.pushUrl.trim() ? detectKind(settings.pushUrl) : null;
 
   useEffect(() => {
     void api
       .settings()
-      .then((res) => {
-        setSettings(res.settings);
-        setKind(res.kind);
-      })
+      .then((res) => setSettings(res.settings))
       .catch((error: Error) => setMessage({ tone: "err", text: error.message }));
   }, []);
 
@@ -55,28 +55,27 @@ export function SettingsModal({ onClose, onSaved }: Props) {
     setSettings((current) => (current ? { ...current, ...next } : current));
   };
 
-  const save = async () => {
-    if (!settings) return;
-    const value = settings.pushUrl.trim();
-    const isUrl = /^https?:\/\//i.test(value);
-    const isServerChanKey = /^SCT[A-Za-z0-9]{8,}$/.test(value);
-    if (value && !isUrl && !isServerChanKey) {
-      setMessage({
-        tone: "err",
-        text: "粘 SendKey（SCT 开头那串）或者完整的 http(s) 地址",
-      });
-      return;
+  /** 把当前表单落库；返回 false 表示校验没过，别继续 */
+  const persist = async (): Promise<boolean> => {
+    if (!settings) return false;
+    if (!isAcceptablePushInput(settings.pushUrl)) {
+      setMessage({ tone: "err", text: "粘 SendKey（SCT 开头那串）或者完整的 http(s) 地址" });
+      return false;
     }
+    const res = await api.saveSettings({
+      pushEnabled: settings.pushEnabled,
+      pushUrl: settings.pushUrl,
+      pushTime: settings.pushTime,
+    });
+    setSettings(res.settings);
+    return true;
+  };
+
+  const save = async () => {
     setBusy(true);
+    setMessage(null);
     try {
-      const res = await api.saveSettings({
-        pushEnabled: settings.pushEnabled,
-        pushUrl: settings.pushUrl,
-        pushTime: settings.pushTime,
-      });
-      setSettings(res.settings);
-      setKind(res.kind);
-      onSaved("设置已保存");
+      if (await persist()) onSaved("设置已保存");
     } catch (error) {
       setMessage({ tone: "err", text: (error as Error).message });
     } finally {
@@ -84,14 +83,20 @@ export function SettingsModal({ onClose, onSaved }: Props) {
     }
   };
 
+  // 测试发送会先把当前输入保存，否则测的是上一次保存的值——这里踩过坑
   const test = async () => {
+    if (!settings?.pushUrl.trim()) {
+      setMessage({ tone: "err", text: "先把 SendKey 或推送地址填上" });
+      return;
+    }
     setBusy(true);
     setMessage(null);
     try {
+      if (!(await persist())) return;
       const result = await api.testPush();
       setMessage(
         result.sent
-          ? { tone: "ok", text: `已经发出去了，看看手机收到没（${result.kind ?? "webhook"}）` }
+          ? { tone: "ok", text: "已发出，去微信里看看收到没（收不到先检查是不是免打扰）" }
           : { tone: "err", text: result.reason },
       );
     } catch (error) {

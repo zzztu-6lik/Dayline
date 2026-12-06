@@ -123,13 +123,15 @@ dayline_resolve_conflict。可选 choice：keep_both / replace / discard。
 
 | 渠道 | 填什么 | 覆盖 |
 | --- | --- | --- |
-| **微信（Server酱）** | `sct.ftqq.com` 给你的那条 SendKey 地址 | **iPhone + 安卓通吃，不装 App** |
+| **微信（Server酱）** | `SCT` 开头的 SendKey（会自动补成完整地址） | **iPhone + 安卓通吃，不装 App** |
 | ntfy | `https://ntfy.sh/你的topic` | 双平台，但需要装 App |
 | 飞书 / 企业微信 | 群机器人的 webhook 地址 | 双平台，已经在用的话最省事 |
 | Bark | `https://api.day.app/你的key` | 只有 iPhone |
 | 通用 webhook | 任何收 POST 的地址 | 自己接 |
 
 **跨平台就选微信。** 不是因为它技术上更先进，而是因为国产安卓（小米、华为、OV）的省电策略会把自建推送 App 杀掉，而微信在白名单里——这是唯一能保证「第二天早上真的响」的渠道。代价是消息内容会经过 Server酱 的服务器。
+
+Server酱 免费版**每天 5 条**，Dayline 一天只发 1 条，够用；要发更多就换 ntfy（自建不限量）或买它的会员。免费额度下失败也会计数，所以 Dayline 做了退避：失败后 10 分钟内不重试，一天最多试 3 次，不会把你额度刷光。
 
 地址是按域名自动识别渠道的，填一个就行。到点推的内容长这样：
 
