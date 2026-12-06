@@ -260,9 +260,11 @@ Dayline · 12 月 6 日
 | --- | --- | --- |
 | `GET` | `/api/health` | 健康检查，顺便返回今天日期 |
 | `GET` | `/api/events?from&to` | 按区间读事件（毫秒时间戳） |
-| `POST` | `/api/events` | 新增，返回 `created / merged / duplicate / conflict` |
+| `POST` | `/api/events` | 新增，返回 `created / merged / duplicate / conflict / similar`；带 `repeat` 时按重复规则建系列 |
 | `PATCH` | `/api/events/:id` | 改标题、时间、备注、完成状态 |
-| `DELETE` | `/api/events/:id` | 删除 |
+| `DELETE` | `/api/events/:id` | 删除（重复日程的单次会留墓碑，不再长回来） |
+| `DELETE` | `/api/series/:id` | 停止重复：删未来的、留已经发生的 |
+| `GET` | `/api/stats?from&to` | 时长统计：分类、每日、完成率、最长的几段 |
 | `GET` | `/api/pending` | 待定冲突列表 |
 | `POST` | `/api/pending/:id/resolve` | `{ choice: keep_both \| replace \| discard }` |
 | `POST` | `/api/import/parse` | 对话文本 → 候选事件（不落库） |
@@ -295,9 +297,17 @@ tests/             只测冲突引擎——这是唯一不允许错的逻辑
 ## 测试
 
 ```bash
-npm test          # 17 个用例，覆盖重复、合并、重叠、全天、相邻不算冲突等边界
+npm test          # 46 个用例
 npm run typecheck
 ```
+
+三个测试文件，测的都是"错了就静默出错"的纯逻辑：
+
+| 文件 | 用例 | 覆盖 |
+| --- | --- | --- |
+| `tests/conflict.test.ts` | 24 | 重复 / 合并 / 重叠 / 全天 / 相邻不算冲突 / 相似标题的阈值边界 |
+| `tests/extract.test.ts` | 11 | 从对话抽事件、标题裁剪、消息时间戳锚定 |
+| `tests/recurrence.test.ts` | 11 | 每天 / 每周 / 工作日 / 每月 / 31 号跳月 / 结束时间 |
 
 ## 已知边界
 
@@ -307,15 +317,24 @@ npm run typecheck
 - **时区**：跟随系统，没有做跨时区换算。
 - **早报需要电脑开着**：它是本地进程在推，不是云服务。
 - **手机日历订阅**：还没做 `calendar.ics`，因为那需要一个手机能访问到的地址（内网穿透或常开服务器）。
+- **重复日程只预生成 4 个月**：靠每次启动和每天一次的补窗口，不会无限铺开。
+- **重复系列只在创建时校验冲突**：之后你手动往某一天加了别的安排，系统不会回头拦。
+- **改重复日程只有两种**：改单次，或者停掉整条重建；没有"改这条及以后"。
 
 ## Roadmap
 
-- [ ] 浏览器插件（在网页版 AI 的回复下面加一个「存进日历」按钮）
-- [ ] 拖拽改时间、周视图
-- [ ] `calendar.ics` 订阅（手机自带日历里也能看到事件）
-- [ ] PWA 通知（要 HTTPS + 域名，投入产出比最低，最后做）
+按"你每天会不会用到"排的，不是按技术难度：
+
+- [ ] **拖拽改时间**：展开的周视图里按住块上下拖、拉底边改时长
+- [ ] **数据导出 / 导入**：整个库备份成 JSON，换机器或重装时用（现在只能手动拷 `data/dayline.db`）
+- [ ] **搜索**：按标题搜事件、按内容搜笔记
+- [ ] **重复规则的其余形态**：每两周、每月最后一天、第几个周几；以及结束日期
+- [ ] **编辑整条系列**：改一次影响以后所有
+- [ ] 浏览器插件（网页版 AI 回复下面加「存进日历」）
+- [ ] `calendar.ics` 订阅（手机自带日历里也能看到）
 - [ ] MCP 的 HTTP transport（给不方便跑 stdio 的客户端）
-- [ ] 日历双向同步（Google / Outlook）
+- [ ] PWA 通知（要 HTTPS + 域名，投入产出比最低）
+- [ ] 多设备同步 / 日历双向同步（Google / Outlook）
 
 ## 隐私
 
