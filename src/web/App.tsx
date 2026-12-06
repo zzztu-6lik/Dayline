@@ -70,6 +70,19 @@ export default function App() {
     void refresh();
   }, [refresh]);
 
+  // AI 是在别的进程里写日历的（CLI / MCP），页面得自己追上来
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    const timer = window.setInterval(tick, 20_000);
+    window.addEventListener("focus", tick);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", tick);
+    };
+  }, [refresh]);
+
   const dayEvents = useMemo(
     () => events.filter((event) => event.dayKey === dayKeyOf(selectedDay)),
     [events, selectedDay],
