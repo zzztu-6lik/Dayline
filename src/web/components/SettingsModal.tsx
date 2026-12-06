@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { detectKind, isAcceptablePushInput, type PushKind } from "../../shared/push.ts";
 import { api, type Settings } from "../lib/api";
 import { Modal } from "./Modal";
@@ -42,6 +42,40 @@ export function SettingsModal({ onClose, onSaved }: Props) {
   const [models, setModels] = useState<string[]>([]);
   const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const backupInput = useRef<HTMLInputElement>(null);
+
+  const exportBackup = async () => {
+    try {
+      const res = await fetch("/api/export");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `dayline-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+      setMessage({ tone: "ok", text: "备份已下载" });
+    } catch (error) {
+      setMessage({ tone: "err", text: (error as Error).message });
+    }
+  };
+
+  const handleRestoreFile = async (change: React.ChangeEvent<HTMLInputElement>) => {
+    const file = change.target.files?.[0];
+    change.target.value = "";
+    if (!file) return;
+    if (!window.confirm("恢复会清空当前所有事件和笔记，用备份里的内容替换。确定？")) return;
+    setBusy(true);
+    try {
+      const bundle = JSON.parse(await file.text());
+      const result = await api.restoreBackup(bundle);
+      onSaved(`已恢复：事件 ${result.events} 条 · 笔记 ${result.notes} 篇`);
+    } catch (error) {
+      setMessage({ tone: "err", text: (error as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
   const [message, setMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
 
   // 渠道跟着输入框实时变，不用先保存才知道自己填的是什么
@@ -350,6 +384,35 @@ export function SettingsModal({ onClose, onSaved }: Props) {
             </ul>
             <p className="mt-2 text-[11px] text-stone-400">
               密钥只存在本机的 data/dayline.db，界面里读不回来；填了之后导入对话会走模型理解。
+            </p>
+          </section>
+
+          <section className="rounded-xl border border-stone-200 p-3">
+            <p className="text-[13px] font-medium text-stone-800">数据备份</p>
+            <p className="mt-0.5 text-[11px] text-stone-400">
+              事件、重复规则、笔记打包成一个 JSON。换机器或重装时用它恢复。
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className="btn btn-outline h-7 px-2.5 text-[11px]" onClick={exportBackup}>
+                导出备份
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline h-7 px-2.5 text-[11px]"
+                onClick={() => backupInput.current?.click()}
+              >
+                从备份恢复…
+              </button>
+              <input
+                ref={backupInput}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={handleRestoreFile}
+              />
+            </div>
+            <p className="mt-2 text-[11px] text-stone-400">
+              推送地址和模型密钥**不**写进备份文件（它们是凭证），恢复后要重新填一次。
             </p>
           </section>
 

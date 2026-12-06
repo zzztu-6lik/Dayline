@@ -276,6 +276,25 @@ export function createApi() {
     }
   });
 
+  // ---------------------------------------------------------------- backup
+
+  app.get("/api/export", (c) => {
+    const bundle = service.exportBundle();
+    c.header("content-disposition", `attachment; filename="dayline-backup-${dayKeyOf(Date.now())}.json"`);
+    return c.json(bundle);
+  });
+
+  app.post("/api/import/backup", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { bundle?: unknown } | null;
+    if (!body?.bundle) return c.json(badRequest("缺少 bundle"), 400);
+    try {
+      const result = service.restoreBundle(body.bundle as Parameters<typeof service.restoreBundle>[0]);
+      return c.json({ ok: true, ...result });
+    } catch (error) {
+      return c.json(badRequest((error as Error).message), 400);
+    }
+  });
+
   // ---------------------------------------------------------------- settings
 
   /** 密钥只进不出：回给前端的是「有没有配」，不是密钥本身 */

@@ -151,6 +151,44 @@ export function insertEventIfAbsent(event: DaylineEvent): boolean {
   return Number(res.changes) > 0;
 }
 
+/** 备份用：整库读出来 */
+export function listAllEvents(): DaylineEvent[] {
+  const rows = getDb()
+    .prepare(`SELECT * FROM events ORDER BY start_ms ASC`)
+    .all() as unknown as EventRow[];
+  return rows.map(rowToEvent);
+}
+
+export function listAllSeries(): EventSeries[] {
+  const rows = getDb()
+    .prepare(`SELECT * FROM event_series ORDER BY created_at ASC`)
+    .all() as unknown as SeriesRow[];
+  return rows.map(rowToSeries);
+}
+
+export function listAllSkips(): { seriesId: string; startMs: number }[] {
+  const rows = getDb()
+    .prepare(`SELECT series_id, start_ms FROM event_series_skips`)
+    .all() as unknown as { series_id: string; start_ms: number }[];
+  return rows.map((row) => ({ seriesId: row.series_id, startMs: Number(row.start_ms) }));
+}
+
+/** 恢复备份时先清空；只清这三张表，设置另走 */
+export function clearAllData(): void {
+  const db = getDb();
+  db.exec(`DELETE FROM events`);
+  db.exec(`DELETE FROM event_series`);
+  db.exec(`DELETE FROM event_series_skips`);
+  db.exec(`DELETE FROM pending`);
+  db.exec(`DELETE FROM batches`);
+}
+
+export function insertSkipRow(seriesId: string, startMs: number): void {
+  getDb()
+    .prepare(`INSERT OR IGNORE INTO event_series_skips (series_id, start_ms) VALUES (?, ?)`)
+    .run(seriesId, startMs);
+}
+
 export interface EventPatch {
   title?: string;
   startMs?: number;

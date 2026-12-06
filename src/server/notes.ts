@@ -90,6 +90,23 @@ const SYSTEM_PROMPT = `你是学习笔记整理助手。用户会把一次学习
 3. 素材里没提到的内容不要编。
 4. 中文写作，简洁。`;
 
+/** 备份时把 notes/ 里所有 .md 一起打包 */
+export function listNotes(): { fileName: string; content: string }[] {
+  const root = notesRoot();
+  if (!fs.existsSync(root)) return [];
+  return fs
+    .readdirSync(root)
+    .filter((name) => name.endsWith(".md"))
+    .map((name) => ({ fileName: name, content: fs.readFileSync(path.join(root, name), "utf8") }));
+}
+
+/** 恢复备份时把笔记写回去 */
+export function restoreNote(fileName: string, content: string): void {
+  const file = resolveNoteFile(fileName);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content, "utf8");
+}
+
 function buildPrompt(event: DaylineEvent, source: string): string {
   const when = event.allDay
     ? `${event.dayKey} 全天`

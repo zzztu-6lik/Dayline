@@ -82,11 +82,18 @@ export function findDate(line: string, nowMs: number): DateHint | null {
     if (target !== undefined) {
       const base = startOfDayMs(nowMs);
       const todayIndex = (new Date(base).getDay() + 6) % 7;
-      let delta = (target - todayIndex + 7) % 7;
+      const monday = addDays(base, -todayIndex);
       const qualifier = weekday[1] ?? "";
-      if (qualifier === "下") delta = delta === 0 ? 7 : delta + 7;
-      if (qualifier === "下下") delta = delta === 0 ? 14 : delta + 14;
-      return { ms: addDays(base, delta), matched: weekday[0], confidence: 0.8 };
+
+      // 「这周三」「下周三」按自然周算：周一是这一周的起点。
+      // 用「最近的那个周三」会算错——周四说「下周二」其实是 5 天后，不是 12 天后。
+      let ms: number;
+      if (qualifier === "下下") ms = addDays(monday, 14 + target);
+      else if (qualifier === "下") ms = addDays(monday, 7 + target);
+      else if (qualifier === "本" || qualifier === "这") ms = addDays(monday, target);
+      else ms = addDays(base, (target - todayIndex + 7) % 7); // 只说「周三」就取最近的那次
+
+      return { ms, matched: weekday[0], confidence: 0.8 };
     }
   }
 
@@ -166,7 +173,7 @@ export function cnToNumber(raw: string): number | null {
 
 const SPEAKER = /^\s*(?:我|你|他|她|AI|ai|用户|助手|机器人|面试官|user|assistant|system|ChatGPT|GPT|Claude|Kimi|豆包|文心|通义|DeepSeek|Qwen)\s*[:：]\s*/;
 const FILLER =
-  /^(?:好|嗯|行|OK|ok)[，,、\s]+|^(?:那(?:就|么)?|然后|另外|还有|顺便|接着|建议你|建议|记得|别忘了|要记得|你可以|可以|需要|先|把|要)\s*[，,]?\s*/;
+  /^(?:好|嗯|行|OK|ok)[，,、\s]+|^(?:那(?:就|么)?|然后|另外|还有|顺便|接着|建议你|建议|记得|别忘了|要记得|你可以|可以|需要|先|把|要|有个)\s*[，,]?\s*/;
 
 function stripLead(segment: string): string {
   let rest = segment;
@@ -200,7 +207,8 @@ function cleanTitle(clause: string, tokens: string[], allDay: boolean): string {
   for (const token of tokens) {
     if (token) rest = rest.replace(token, " ");
   }
-  rest = stripLead(rest);
+  // 去掉时间标记后会留下前导空格，先修掉再剥开场词，否则「有个」这类词接不上
+  rest = stripLead(rest.replace(/^\s+/, ""));
   if (allDay) rest = rest.replace(/^\s*全天\s*/, "");
   return rest
     .replace(/^[\s>*\-•·+□▢\[\]()（）\d.、)】「」"'“”]+/, "")
@@ -214,9 +222,9 @@ function cleanTitle(clause: string, tokens: string[], allDay: boolean): string {
     .slice(0, 80);
 }
 
-/** 对话记录里每条消息前面的时间戳，形如 [2026-11-25 14:30] 或 2026/11/25 14:30 */
+/** 对话记录里每条消息前面的时间戳，形如 [2026-11-25 14:30] 或 2026/11/25 14:30 或 AI 2026-11-25 14:30 */
 const STAMP =
-  /^[\s]*[\[【（(]?\s*(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})[日号]?(?:[\s,T]+(\d{1,2})[:：](\d{2}))?\s*[\]】）)]?/;
+  /^[\s]*(?:(?:我|你|他|她|AI|ai|用户|助手|机器人|user|assistant|system|Human|Bot)\s*[:：]?\s*)?[\[【（(]?\s*(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})[日号]?(?:[\s,T]+(\d{1,2})[:：](\d{2}))?\s*[\]】）)]?/;
 
 export interface Stamp {
   ms: number;
@@ -236,7 +244,8 @@ export function leadingStamp(line: string): Stamp | null {
   if (!match) return null;
 
   const rest = line.slice(match[0].length).trim();
-  const bracketed = /^\s*[\[【（(]/.test(line);
+  // 括号可能在说话人前缀之后，所以看匹配到的片段里有没有括号
+  const bracketed = /[[【（(]/.test(match[0]);
   const speakerNext = /^(?:我|你|他|她|用户|助手|AI|ai|user|assistant|system|ChatGPT|GPT|Claude|Kimi|豆包|DeepSeek|Qwen|Human|Bot)\s*[:：]/.test(
     rest,
   );

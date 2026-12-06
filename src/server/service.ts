@@ -11,6 +11,8 @@ import type {
   EventSeries,
   PendingItem,
 } from "../shared/types.ts";
+import * as notesStore from "./notes.ts";
+import { getSettings, saveSettings, type Settings } from "./settings.ts";
 import * as store from "./store.ts";
 
 export interface AddOutcome {
@@ -479,5 +481,95 @@ export function computeStats(fromMs: number, toMs: number): StatsResult {
     byDay: [...byDay.values()].sort((a, b) => a.dayKey.localeCompare(b.dayKey)),
     counts: { total: events.length, timed, allDay, done, skipped },
     top: top.slice(0, 5),
+  };
+}
+
+// ---------------------------------------------------------------- 备份与恢复
+
+export interface BackupBundle {
+  app: "dayline";
+  version: 1;
+  exportedAt: string;
+  events: DaylineEvent[];
+  series: EventSeries[];
+  skips: { seriesId: string; startMs: number }[];
+  pending: PendingItem[];
+  notes: { fileName: string; content: string }[];
+  /** 不含推送地址和模型密钥——那两个是凭证，不跟着备份文件走 */
+  settings: Partial<Settings>;
+}
+
+export function exportBundle(): BackupBundle {
+  const settings = getSettings();
+  const safe: Partial<Settings> = {
+    pushEnabled: settings.pushEnabled,
+    pushTime: settings.pushTime,
+    llmBaseUrl: settings.llmBaseUrl,
+    llmModel: settings.llmModel,
+  };
+  return {
+    app: "dayline",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    events: store.listAllEvents(),
+    series: store.listAllSeries(),
+    skips: store.listAllSkips(),
+    pending: store.listPending("all"),
+    notes: notesStore.listNotes(),
+    settings: safe,
+  };
+}
+
+export interface RestoreResult {
+  events: number;
+  series: number;
+  pending: number;
+  notes: number;
+}
+
+/**
+ * 恢复备份：换机器、重装、手滑删库时用。
+ * 只做整库替换（merge 容易产生重复 id 的脏数据），所以调用前要确认。
+ */
+export function restoreBundle(bundle: BackupBundle): RestoreResult {
+  if (!bundle || bundle.app !== "dayline" || !Array.isArray(bundle.events)) {
+    throw new Error("这不是 Dayline 的备份文件");
+  }
+
+  store.clearAllData();
+
+  for (const series of bundle.series ?? []) {
+    store.insertSeries({ ...series, active: series.active ?? true });
+  }
+  for (const skip of bundle.skips ?? []) {
+    store.insertSkipRow(skip.seriesId, skip.startMs);
+  }
+  for (const event of bundle.events) {
+    store.insertEvent({
+      ...event,
+      notePath: event.notePath ?? null,
+      seriesId: event.seriesId ?? null,
+    });
+  }
+  for (const item of bundle.pending ?? []) {
+    store.insertPending({ ...item, reason: item.reason ?? "overlap" });
+  }
+  for (const note of bundle.notes ?? []) {
+    notesStore.restoreNote(note.fileName, note.content);
+  }
+  if (bundle.settings) {
+    saveSettings({
+      pushEnabled: bundle.settings.pushEnabled,
+      pushTime: bundle.settings.pushTime,
+      llmBaseUrl: bundle.settings.llmBaseUrl,
+      llmModel: bundle.settings.llmModel,
+    });
+  }
+
+  return {
+    events: bundle.events.length,
+    series: bundle.series?.length ?? 0,
+    pending: bundle.pending?.length ?? 0,
+    notes: bundle.notes?.length ?? 0,
   };
 }

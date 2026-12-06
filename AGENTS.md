@@ -43,6 +43,7 @@ node src/cli.ts <子命令> [参数]
 | `node src/cli.ts pending` | 看还没处理的冲突 |
 | `node src/cli.ts resolve --id <待定id> --choice keep_both` | 处理冲突：`keep_both` / `replace` / `discard` |
 | `node src/cli.ts stop --event <短id>` | 停掉一条重复日程 |
+| `node src/cli.ts import --file 对话.md [--dry]` | 把一份对话记录抽成日程（先 `--dry` 看一眼） |
 | `node src/cli.ts note --event <短id> --file note.md` | 给某条日程写学习笔记 |
 
 `add` 还支持 `--end 16:00`（结束时间）和 `--notes "补充说明"`。

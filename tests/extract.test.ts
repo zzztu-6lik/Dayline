@@ -73,7 +73,13 @@ describe("历史对话按消息时间戳换算相对时间", () => {
   });
 
   it("没有时间戳时仍然按今天算", () => {
-    const events = ruleExtract("我：这周三下午三点投字节", NOW);
+    // 只说「周三」= 最近的那次周三
+    const events = ruleExtract("我：周三下午三点投字节", NOW);
     expect(events[0].startMs).toBe(new Date(2026, 11, 9, 15, 0).getTime());
+  });
+
+  it("「这周三」按自然周算：周日说这周三，是已经过去的那个周三", () => {
+    const events = ruleExtract("我：这周三下午三点投字节", NOW);
+    expect(events[0].startMs).toBe(new Date(2026, 11, 2, 15, 0).getTime());
   });
 });

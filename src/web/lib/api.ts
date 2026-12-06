@@ -97,6 +97,12 @@ export const api = {
   stats: (from: number, to: number) =>
     request<StatsResponse>(`/api/stats?from=${from}&to=${to}`),
 
+  restoreBackup: (bundle: unknown) =>
+    request<{ events: number; series: number; pending: number; notes: number }>(
+      "/api/import/backup",
+      { method: "POST", body: JSON.stringify({ bundle }) },
+    ),
+
   pending: () => request<{ pending: PendingItem[] }>("/api/pending"),
 
   create: (draft: EventDraft, repeat?: RepeatRule) =>

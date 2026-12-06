@@ -16,7 +16,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { dayKeyOf, fmtTime } from "./shared/datetime.ts";
+import { extractCandidates } from "./server/extract.ts";
 import { runTool } from "./server/mcp.ts";
+import * as service from "./server/service.ts";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -77,6 +80,9 @@ const HELP = `Dayline CLI
   stop  --event <短id>               停掉一条重复日程（未来的删掉，过去的留着）
   note  --event <短id> (--markdown 文本 | --file 路径)
                                      给某条日程写学习笔记
+  import --file 对话.md [--dry]      把一份对话记录抽成日程（--dry 只看不写）
+  export --out backup.json           整库备份（不含密钥）
+  restore --file backup.json --yes   从备份恢复（会清空当前数据）
   init  [--path 目录]                给另一个项目写 Dayline 说明（默认当前目录）
 
 提示：--date 不填就是今天；--start 不填就是全天事件。
@@ -164,6 +170,87 @@ async function main(): Promise<void> {
         event_id: text(flags.event),
         markdown,
       });
+      break;
+    }
+
+    case "export": {
+      const out = text(flags.out);
+      if (!out) {
+        console.error("要指定输出文件：dayline export --out backup.json");
+        process.exit(1);
+      }
+      const bundle = service.exportBundle();
+      fs.writeFileSync(path.resolve(out), JSON.stringify(bundle, null, 2), "utf8");
+      console.log(
+        `✅ 已导出到 ${path.resolve(out)}\n   事件 ${bundle.events.length} 条 · 重复系列 ${bundle.series.length} 个 · 笔记 ${bundle.notes.length} 篇 · 待定 ${bundle.pending.length} 条`,
+      );
+      console.log("   注意：推送地址和模型密钥不写进备份，恢复后要重新填。");
+      process.exit(0);
+      break;
+    }
+
+    case "restore": {
+      const file = text(flags.file);
+      if (!file) {
+        console.error("要指定备份文件：dayline restore --file backup.json --yes");
+        process.exit(1);
+      }
+      if (flags.yes !== true) {
+        console.error("恢复会清空当前所有事件和笔记。确认无误再加 --yes。");
+        process.exit(1);
+      }
+      const raw = JSON.parse(fs.readFileSync(path.resolve(file), "utf8"));
+      const result = service.restoreBundle(raw);
+      console.log(
+        `✅ 已恢复：事件 ${result.events} 条 · 系列 ${result.series} 个 · 笔记 ${result.notes} 篇 · 待定 ${result.pending} 条`,
+      );
+      process.exit(0);
+      break;
+    }
+
+    case "import": {
+      const fileArg = text(flags.file);
+      if (!fileArg) {
+        console.error("要指定对话文件：dayline import --file 对话.md");
+        process.exit(1);
+      }
+      const fullPath = path.resolve(fileArg);
+      if (!fs.existsSync(fullPath)) {
+        console.error(`文件不存在：${fullPath}`);
+        process.exit(1);
+      }
+      const content = fs.readFileSync(fullPath, "utf8");
+      const parsed = await extractCandidates(content);
+      if (parsed.candidates.length === 0) {
+        console.log("没抽到带日期的事件。试试把「周三下午三点」这类时间写清楚一点。");
+        process.exit(0);
+      }
+
+      if (flags.dry === true) {
+        console.log(`（预览模式，没有写入）${parsed.engine === "llm" ? "模型抽取" : "规则解析"}抽到 ${parsed.candidates.length} 条：`);
+        for (const candidate of parsed.candidates) {
+          const day = dayKeyOf(candidate.startMs);
+          const when = candidate.allDay ? `${day} 全天` : `${day} ${fmtTime(candidate.startMs)}`;
+          console.log(`  - ${when}  ${candidate.title}`);
+        }
+        process.exit(0);
+      }
+
+      const sourceRef = path.basename(fullPath);
+      const outcomes = service.importCandidates(parsed.candidates, {
+        label: `导入 ${sourceRef}`,
+        source: `import:${sourceRef}`,
+        sourceRef,
+      });
+      const tally = { created: 0, merged: 0, duplicate: 0, similar: 0, conflict: 0 };
+      for (const outcome of outcomes) tally[outcome.kind] += 1;
+      console.log(
+        `✅ 导入 ${sourceRef}：新建 ${tally.created} · 并入 ${tally.merged} · 重复跳过 ${tally.duplicate} · 很像待定 ${tally.similar} · 撞时间待定 ${tally.conflict}`,
+      );
+      if (tally.similar + tally.conflict > 0) {
+        console.log("   进待定的用 dayline pending 看，处理完再 resolve。");
+      }
+      process.exit(0);
       break;
     }
 
