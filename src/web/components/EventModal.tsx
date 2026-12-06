@@ -9,6 +9,8 @@ import type { RepeatRule } from "../../shared/recurrence.ts";
 interface Props {
   event?: DaylineEvent;
   dayMs?: number;
+  /** 从展开视图的某个时间点进来时，直接带上这个时刻 */
+  startMs?: number;
   onClose: () => void;
   onSubmit: (draft: EventDraft, repeat: RepeatRule | null, id?: string) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;
@@ -31,13 +33,14 @@ function defaultStartMs(dayMs: number): number {
 export function EventModal({
   event,
   dayMs,
+  startMs,
   onClose,
   onSubmit,
   onDelete,
   onOpenNote,
   onStopSeries,
 }: Props) {
-  const baseDay = event ? event.startMs : defaultStartMs(dayMs ?? Date.now());
+  const baseDay = event ? event.startMs : (startMs ?? defaultStartMs(dayMs ?? Date.now()));
   const [title, setTitle] = useState(event?.title ?? "");
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
   const [dateVal, setDateVal] = useState(dayKeyOf(baseDay));

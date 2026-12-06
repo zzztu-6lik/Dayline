@@ -14,7 +14,7 @@ import { NoteModal } from "./components/NoteModal.tsx";
 import { StatsModal } from "./components/StatsModal.tsx";
 
 type ModalState =
-  | { kind: "event"; event?: DaylineEvent; dayMs?: number }
+  | { kind: "event"; event?: DaylineEvent; dayMs?: number; startMs?: number }
   | { kind: "import" }
   | { kind: "pending" }
   | { kind: "mcp" }
@@ -268,6 +268,7 @@ export default function App() {
               events={events}
               onSelectDay={selectDay}
               onAddEvent={(dayMs) => setModal({ kind: "event", dayMs })}
+              onAddAt={(dayMs, hour) => setModal({ kind: "event", startMs: dayMs + hour * 3_600_000 })}
               onOpenEvent={(event) => setModal({ kind: "event", event })}
             />
             <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-stone-400">
@@ -305,6 +306,7 @@ export default function App() {
         <EventModal
           event={modal.event}
           dayMs={modal.dayMs}
+          startMs={modal.startMs}
           onClose={() => setModal(null)}
           onSubmit={submitEvent}
           onDelete={deleteEvent}
