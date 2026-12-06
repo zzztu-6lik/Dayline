@@ -14,7 +14,55 @@
  *   node src/cli.ts resolve --id 9957f463 --choice keep_both
  */
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { runTool } from "./server/mcp.ts";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+const BEGIN = "<!-- dayline:begin -->";
+const END = "<!-- dayline:end -->";
+
+/** 给别的项目用的一小段说明——不是把 Dayline 复制过去，只是告诉 agent 门在哪 */
+function projectSnippet(): string {
+  const cliPath = path.join(REPO_ROOT, "src", "cli.ts").replace(/\\/g, "/");
+  return `${BEGIN}
+## 日程 / Dayline
+
+用户说到「要做什么、哪天做」时，别只回答——用下面的命令真的写进他的日历。
+
+- 命令：\`dayline\`（提示找不到命令时，用 \`node "${cliPath}"\` 代替）
+- **先跑 \`dayline today\` 拿今天的日期**，不要自己推算
+- 写一条：\`dayline add --title "投递字节跳动" --date 2026-12-09 --start 15:00\`
+  （没给时间就加 \`--all-day\`）
+- 返回里出现「时间冲突」时**必须停下来问用户**，再执行
+  \`dayline resolve --id <短id> --choice keep_both|replace|discard\`
+- 一次只写一条，别一口气批量写完就说"都记好了"
+
+完整规则见 Dayline 仓库根目录的 AGENTS.md。
+${END}`;
+}
+
+function writeProjectInstruction(targetDir: string): { file: string; action: string } {
+  const file = path.join(targetDir, "AGENTS.md");
+  const snippet = projectSnippet();
+  const existing = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+
+  const pattern = new RegExp(`${BEGIN}[\\s\\S]*?${END}`);
+  let next: string;
+  let action: string;
+
+  if (pattern.test(existing)) {
+    next = existing.replace(pattern, snippet);
+    action = "更新了已有的 Dayline 段落";
+  } else {
+    next = `${existing.trim() ? `${existing.trimEnd()}\n\n` : ""}${snippet}\n`;
+    action = existing.trim() ? "追加了一段说明" : "新建了 AGENTS.md";
+  }
+
+  fs.writeFileSync(file, next, "utf8");
+  return { file, action };
+}
 
 const HELP = `Dayline CLI
 
@@ -27,6 +75,7 @@ const HELP = `Dayline CLI
                                      处理一条冲突
   note  --event <短id> (--markdown 文本 | --file 路径)
                                      给某条日程写学习笔记
+  init  [--path 目录]                给另一个项目写 Dayline 说明（默认当前目录）
 
 提示：--date 不填就是今天；--start 不填就是全天事件。
 `;
@@ -109,6 +158,24 @@ async function main(): Promise<void> {
         markdown,
       });
       break;
+    }
+
+    case "init": {
+      const targetDir = path.resolve(text(flags.path) ?? process.cwd());
+      if (targetDir === REPO_ROOT) {
+        console.log("这里就是 Dayline 自己，根目录已经有完整的 AGENTS.md，不用 init。");
+        process.exit(0);
+      }
+      if (!fs.existsSync(targetDir)) {
+        console.error(`目录不存在：${targetDir}`);
+        process.exit(1);
+      }
+      const { file, action } = writeProjectInstruction(targetDir);
+      console.log(`✅ ${action}：${file}`);
+      console.log("");
+      console.log("这个项目里的 AI 现在知道怎么调 Dayline 了（日历数据还是同一份，没有复制）。");
+      console.log("如果还提示找不到 dayline 命令，先在 Dayline 目录跑一次 npm link。");
+      process.exit(0);
     }
 
     default:

@@ -118,6 +118,23 @@ node src/cli.ts resolve --id 9957f463 --choice keep_both
 
 不用 MCP、不用装插件，只要能跑命令就行。命令行和 MCP 调的是同一份实现，所以冲突判定不会有第二种行为。
 
+### 别的项目怎么用（不用复制 Dayline）
+
+Dayline 只有一份：代码在 clone 的位置，数据在 `data/dayline.db`。别的项目需要的只是一段**说明**，不是整个仓库。
+
+```bash
+# 1. 让 dayline 变成全局命令（只需要做一次）
+cd /path/to/dayline && npm link
+
+# 2. 到任何一个项目里，让它的 AI 知道怎么调
+cd D:/PycharmProjects/dp
+dayline init
+```
+
+`dayline init` 只会往那个项目的 `AGENTS.md` 里追加一段带 `<!-- dayline:begin -->` 标记的说明；重复执行只更新这一段，不会覆盖你原来的内容。
+
+如果 `dayline` 提示找不到命令，说明 npm 的全局 bin 目录不在 PATH 里（Windows 默认是 `%APPDATA%\npm`），把那条路径加进用户 PATH 再重开终端；懒得改就一直用绝对路径 `node "D:/path/to/dayline/src/cli.ts"`，效果完全一样。
+
 ## 冲突协议长什么样
 
 MCP 客户端调用 `dayline_add_event`，撞车时不会静默写入，而是返回一段可以直接念给用户听的话：
