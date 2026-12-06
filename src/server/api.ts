@@ -3,7 +3,7 @@ import path from "node:path";
 import { DAY_MS, addDays, dayKeyOf, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate, ConflictChoice, EventDraft, EventStatus } from "../shared/types.ts";
 import { extractCandidates } from "./extract.ts";
-import { llmConfig, llmReady, testLlm } from "./llm.ts";
+import { listModelOptions, llmConfig, llmReady, resolveModel, testLlm } from "./llm.ts";
 import { lanAddress, lanEnabled } from "./net.ts";
 import * as notes from "./notes.ts";
 import { detectKind, normalizePushUrl } from "./push.ts";
@@ -167,11 +167,20 @@ export function createApi() {
     return c.json({ ok: true, ...service.computeStats(from, to) });
   });
 
+  app.get("/api/models", async (c) => {
+    return c.json({ ok: true, options: await listModelOptions() });
+  });
+
   app.post("/api/import/parse", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { text?: string; fileName?: string } | null;
+    const body = (await c.req.json().catch(() => null)) as {
+      text?: string;
+      fileName?: string;
+      modelId?: string;
+    } | null;
     if (!body || typeof body.text !== "string") return c.json(badRequest("缺少 text"), 400);
-    const result = await extractCandidates(body.text);
-    return c.json({ ok: true, ...result });
+    const forced = body.modelId === undefined ? undefined : await resolveModel(body.modelId);
+    const result = await extractCandidates(body.text, Date.now(), forced);
+    return c.json({ ok: true, ...result, modelId: body.modelId ?? "auto" });
   });
 
   app.post("/api/import/commit", async (c) => {

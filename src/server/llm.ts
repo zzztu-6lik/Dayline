@@ -59,6 +59,58 @@ async function listLocalModels(baseUrl: string): Promise<string[] | undefined> {
   }
 }
 
+/** 本机 Ollama 的默认地址；如果用户把接口地址配成了本地，就用他配的那个 */
+const OLLAMA_DEFAULT = "http://127.0.0.1:11434/v1";
+
+async function localBase(): Promise<string | null> {
+  const configured = getSettings().llmBaseUrl.trim();
+  if (configured && isLocalEndpoint(configured)) return configured;
+  const models = await listLocalModels(OLLAMA_DEFAULT);
+  return models ? OLLAMA_DEFAULT : null;
+}
+
+export interface ModelOption {
+  id: string;
+  label: string;
+  kind: "auto" | "rule" | "local" | "config";
+}
+
+/**
+ * 导入时可以选“这次用谁来抽”。
+ * auto = 配了模型就用，没配就规则；rule = 强制不联网；
+ * local:* = 本机 Ollama 里某个具体模型；config = 当前设置里那个。
+ */
+export async function listModelOptions(): Promise<ModelOption[]> {
+  const options: ModelOption[] = [
+    { id: "auto", label: "自动（配了模型就用模型）", kind: "auto" },
+    { id: "rule", label: "只用规则解析（不联网）", kind: "rule" },
+  ];
+
+  const config = llmConfig();
+  if (config) options.push({ id: "config", label: `${config.model}（当前设置）`, kind: "config" });
+
+  const base = await localBase();
+  if (base) {
+    const models = (await listLocalModels(base)) ?? [];
+    for (const name of models) {
+      options.push({ id: `local:${name}`, label: name, kind: "local" });
+    }
+  }
+  return options;
+}
+
+/** 把界面上选的 id 翻译成一次调用配置；null 表示走规则解析 */
+export async function resolveModel(id: string | undefined): Promise<LlmConfig | null> {
+  if (id === "rule") return null;
+  if (id === "config") return llmConfig();
+  if (id?.startsWith("local:")) {
+    const base = await localBase();
+    if (!base) return null;
+    return { baseUrl: base, apiKey: "local", model: id.slice("local:".length) };
+  }
+  return llmConfig(); // auto 或没传：按设置来
+}
+
 /** 界面上的「测试连接」：真的发一句话过去，通不通当场知道 */
 export async function testLlm(config: LlmConfig): Promise<LlmTestResult> {
   const models = await listLocalModels(config.baseUrl);
@@ -108,6 +160,9 @@ async function rawChat(
   config: LlmConfig,
   options: { json?: boolean; timeoutMs?: number } = {},
 ): Promise<string> {
+  // Qwen3 默认先输出一大段思考链，抽取任务能拖到两分钟以上。
+  // 它认这个软开关：在用户消息末尾加 /no_think 就直接回答。
+  const thinkHint = /^qwen3/i.test(config.model) ? " /no_think" : "";
   const res = await fetch(endpointOf(config.baseUrl), {
     method: "POST",
     headers: {
@@ -120,7 +175,7 @@ async function rawChat(
       ...(options.json ? { response_format: { type: "json_object" } } : {}),
       messages: [
         { role: "system", content: system },
-        { role: "user", content: user },
+        { role: "user", content: `${user}${thinkHint}` },
       ],
     }),
     signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),

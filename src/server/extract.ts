@@ -1,6 +1,6 @@
 import { DAY_MS, addDays, dayKeyOf, localDateTime, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate } from "../shared/types.ts";
-import { chatJson, extractJsonBlock, llmConfig } from "./llm.ts";
+import { chatJson, extractJsonBlock, llmConfig, type LlmConfig } from "./llm.ts";
 
 const WEEKDAY_INDEX: Record<string, number> = {
   一: 0,
@@ -398,8 +398,17 @@ export interface ExtractResult {
 /**
  * 两条通道：配了 key 就走模型（理解力强），没配或调用失败就退回规则解析
  * （宁可少抽也不能把你整段对话发出去——而且是静默失败，不阻塞流程）。
+ *
+ * forced 用来让调用方指定这一次用谁：
+ *   传 null  = 只用规则
+ *   传配置    = 用这个模型
+ *   不传     = 按设置自动决定
  */
-export async function extractCandidates(text: string, nowMs = Date.now()): Promise<ExtractResult> {
+export async function extractCandidates(
+  text: string,
+  nowMs = Date.now(),
+  forced?: LlmConfig | null,
+): Promise<ExtractResult> {
   const trimmed = text.trim();
   if (!trimmed) return { candidates: [], engine: "rule" };
 
@@ -407,7 +416,7 @@ export async function extractCandidates(text: string, nowMs = Date.now()): Promi
   const stamp = findFirstStamp(trimmed);
   const anchor = stamp ?? nowMs;
 
-  const config = llmConfig();
+  const config = forced === undefined ? llmConfig() : forced;
   if (config) {
     try {
       // 本地模型（尤其带思考链的）会慢，给足时间

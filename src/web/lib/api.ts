@@ -1,4 +1,4 @@
-﻿import type {
+import type {
   Candidate,
   ClassifyKind,
   ConflictChoice,
@@ -80,6 +80,12 @@ export interface CommitResponse {
   outcomes: (AddResponse & { candidate: Candidate })[];
 }
 
+export interface ModelOption {
+  id: string;
+  label: string;
+  kind: "auto" | "rule" | "local" | "config";
+}
+
 import type { PushKind } from "../../shared/push.ts";
 
 export type { PushKind };
@@ -156,8 +162,13 @@ export const api = {
       body: JSON.stringify({ choice }),
     }),
 
-  parseTranscript: (text: string) =>
-    request<ParseResponse>("/api/import/parse", { method: "POST", body: JSON.stringify({ text }) }),
+  parseTranscript: (text: string, modelId?: string) =>
+    request<ParseResponse>("/api/import/parse", {
+      method: "POST",
+      body: JSON.stringify({ text, modelId }),
+    }),
+
+  models: () => request<{ options: ModelOption[] }>("/api/models"),
 
   commitImport: (candidates: Candidate[], sourceRef?: string) =>
     request<CommitResponse>("/api/import/commit", {

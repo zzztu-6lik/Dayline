@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Candidate } from "../../shared/types.ts";
 import { dateLabel, dayKeyOf, fmtTime, startOfDayMs } from "../../shared/datetime.ts";
-import { api, type CommitResponse } from "../lib/api.ts";
+import { api, type CommitResponse, type ModelOption } from "../lib/api.ts";
 import { Modal } from "./Modal.tsx";
 
 interface Props {
@@ -27,7 +27,16 @@ export function ImportModal({ onClose, onDone }: Props) {
   const [result, setResult] = useState<CommitResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [modelId, setModelId] = useState("auto");
+  const [options, setOptions] = useState<ModelOption[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    void api
+      .models()
+      .then((res) => setOptions(res.options))
+      .catch(() => setOptions([]));
+  }, []);
 
   const parse = async () => {
     if (!text.trim()) {
@@ -37,7 +46,7 @@ export function ImportModal({ onClose, onDone }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const res = await api.parseTranscript(text);
+      const res = await api.parseTranscript(text, modelId);
       setCandidates(res.candidates);
       setChecked(res.candidates.map(() => true));
       setEngine(res.engine);
@@ -184,6 +193,26 @@ export function ImportModal({ onClose, onDone }: Props) {
               填入示例
             </button>
           </div>
+
+          {options.length > 1 ? (
+            <div className="flex items-center gap-2">
+              <label className="shrink-0 text-[11px] text-stone-400" htmlFor="parse-model">
+                用谁来抽
+              </label>
+              <select
+                id="parse-model"
+                className="input h-8 flex-1 text-xs"
+                value={modelId}
+                onChange={(e) => setModelId(e.target.value)}
+              >
+                {options.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
 
           <textarea
             autoFocus
