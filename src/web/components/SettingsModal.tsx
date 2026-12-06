@@ -399,6 +399,23 @@ export function SettingsModal({ onClose, onSaved }: Props) {
           </section>
 
           <section className="rounded-xl border border-stone-200 p-3">
+            <p className="text-[13px] font-medium text-stone-800">学习日记位置</p>
+            <p className="mt-0.5 text-[11px] text-stone-400">
+              一天一个 <code className="rounded bg-stone-100 px-1">YYYY-MM-DD.md</code>，AI 在对话里追加。
+            </p>
+            <input
+              className="input mt-2 font-mono text-[11px]"
+              placeholder="留空就用仓库里的 journal/"
+              value={settings.journalDir}
+              onChange={(event) => patch({ journalDir: event.target.value })}
+            />
+            <p className="mt-1 text-[11px] text-stone-400">
+              想跟学习仓库放一起就填绝对路径，例如{' '}
+              <code className="rounded bg-stone-100 px-1">D:\PycharmProjects\dp\journal</code>
+            </p>
+          </section>
+
+          <section className="rounded-xl border border-stone-200 p-3">
             <p className="text-[13px] font-medium text-stone-800">数据备份</p>
             <p className="mt-0.5 text-[11px] text-stone-400">
               事件、重复规则、笔记打包成一个 JSON。换机器或重装时用它恢复。

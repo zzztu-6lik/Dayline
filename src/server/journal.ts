@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { dayKeyOf, startOfDayMs } from "../shared/datetime.ts";
+import { getSettings } from "./settings.ts";
 import * as store from "./store.ts";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -9,11 +10,14 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 /**
  * 学习日记：一天一个文件，只追加不重写。
  * 和「事件笔记」是两回事——那个挂在一件事上，这个挂在一天上。
+ *
+ * 目录优先用设置里的 journalDir（想放进自己的学习仓库就填那里），
+ * 没填就落在仓库的 journal/。
  */
 export function journalRoot(): string {
-  return process.env.DAYLINE_JOURNAL
-    ? path.resolve(process.env.DAYLINE_JOURNAL)
-    : path.join(projectRoot, "journal");
+  const configured = getSettings().journalDir.trim();
+  if (configured) return path.resolve(configured);
+  return path.join(projectRoot, "journal");
 }
 
 export function journalFileName(dayKey: string): string {

@@ -389,6 +389,9 @@ export function createApi() {
     }
     if (body.clearLlmKey === true) patch.llmApiKey = "";
 
+    // 学习日记目录：空字符串表示放回默认的 journal/
+    if (typeof body.journalDir === "string") patch.journalDir = body.journalDir.trim();
+
     const settings = saveSettings(patch);
     return c.json({
       ok: true,

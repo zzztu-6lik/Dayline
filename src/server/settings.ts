@@ -21,6 +21,8 @@ export interface Settings {
   llmApiKey: string;
   /** 局域网访问码：只有非本机请求需要它 */
   lanPin: string;
+  /** 学习日记写到哪里；空 = 仓库里的 journal/ */
+  journalDir: string;
 }
 
 interface SettingRow {
@@ -50,6 +52,7 @@ export function getSettings(): Settings {
     llmModel: pick("llmModel", (process.env.DAYLINE_LLM_MODEL ?? "deepseek-chat").trim()),
     llmApiKey: pick("llmApiKey", (process.env.DAYLINE_LLM_API_KEY ?? "").trim()),
     lanPin: pick("lanPin", ""),
+    journalDir: pick("journalDir", (process.env.DAYLINE_JOURNAL ?? "").trim()),
   };
 }
 

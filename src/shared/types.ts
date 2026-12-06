@@ -72,6 +72,8 @@ export interface Candidate {
   confidence: number;
   /** 原文里对应的那一行，方便用户核对 */
   evidence: string;
+  /** 一句话添加时按标题猜的分类，可选 */
+  tags?: string[];
 }
 
 export interface ClassifyResult {

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DAY_MS, addMonths, dateLabel, dayKeyOf, monthLabel, monthMatrix, startOfDayMs } from "../shared/datetime.ts";
-import type { ConflictChoice, DaylineEvent, EventDraft, PendingItem } from "../shared/types.ts";
+import type { Candidate, ConflictChoice, DaylineEvent, EventDraft, PendingItem } from "../shared/types.ts";
 import type { RepeatRule } from "../shared/recurrence.ts";
 import { api, setPin } from "./lib/api.ts";
 import { MonthGrid } from "./components/MonthGrid.tsx";
@@ -12,6 +12,7 @@ import { McpModal } from "./components/McpModal.tsx";
 import { SettingsModal } from "./components/SettingsModal.tsx";
 import { NoteModal } from "./components/NoteModal.tsx";
 import { StatsModal } from "./components/StatsModal.tsx";
+import { QuickAdd } from "./components/QuickAdd.tsx";
 
 type ModalState =
   | { kind: "event"; event?: DaylineEvent; dayMs?: number; startMs?: number }
@@ -135,6 +136,30 @@ export default function App() {
       }
     }
     setModal(null);
+    await refresh();
+  };
+
+  /** 一句话加事件：解析结果直接写成事件，撞时间照样进待定 */
+  const quickAdd = async (candidates: Candidate[]) => {
+    let created = 0;
+    let pending = 0;
+    for (const candidate of candidates) {
+      const res = await api.create({
+        title: candidate.title,
+        startMs: candidate.startMs,
+        endMs: candidate.endMs ?? undefined,
+        allDay: candidate.allDay,
+        notes: candidate.evidence ?? "",
+        tags: candidate.tags ?? [],
+        source: "quick",
+      });
+      if (res.kind === "conflict" || res.kind === "similar") pending += 1;
+      else if (res.kind !== "duplicate") created += 1;
+    }
+    if (created > 0 && pending === 0) notify(`已记上 ${created} 条`);
+    else if (created > 0) notify(`记上 ${created} 条，${pending} 条撞了时间已进待定`, "warn");
+    else if (pending > 0) notify("都有冲突，先去「待定」里处理", "warn");
+    else notify("这些已经记过了", "warn");
     await refresh();
   };
 
@@ -314,6 +339,7 @@ export default function App() {
 
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
           <div className="order-2 min-w-0 flex-1 pr-8 lg:order-1">
+            <QuickAdd onCandidates={quickAdd} onEmpty={(text) => notify(text, "warn")} />
             <MonthGrid
               cursorMs={cursor}
               selectedDayMs={selectedDay}

@@ -99,6 +99,8 @@ export interface Settings {
   llmModel: string;
   /** 密钥只进不出，前端只知道「配没配」 */
   llmApiKeySet: boolean;
+  /** 学习日记写到哪；空 = 仓库里的 journal/ */
+  journalDir: string;
 }
 
 export interface SettingsPayload {
