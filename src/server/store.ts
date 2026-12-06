@@ -16,6 +16,7 @@ interface EventRow {
   source_ref: string | null;
   tags: string;
   batch_id: string | null;
+  note_path: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -50,6 +51,7 @@ function rowToEvent(row: EventRow): DaylineEvent {
     sourceRef: row.source_ref,
     tags,
     batchId: row.batch_id,
+    notePath: row.note_path ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -158,6 +160,21 @@ export function updateEvent(id: string, patch: EventPatch): DaylineEvent | null 
 export function deleteEvent(id: string): boolean {
   const res = getDb().prepare(`DELETE FROM events WHERE id = ?`).run(id);
   return Number(res.changes) > 0;
+}
+
+/** 只动笔记指针，不碰事件本身 */
+export function setNotePath(id: string, notePath: string | null): void {
+  getDb()
+    .prepare(`UPDATE events SET note_path = ?, updated_at = ? WHERE id = ?`)
+    .run(notePath, new Date().toISOString(), id);
+}
+
+/** MCP 里模型只看得到短 id，这里按前缀找回来 */
+export function findEventsByIdPrefix(prefix: string): DaylineEvent[] {
+  const rows = getDb()
+    .prepare(`SELECT * FROM events WHERE id LIKE ? LIMIT 5`)
+    .all(`${prefix}%`) as unknown as EventRow[];
+  return rows.map(rowToEvent);
 }
 
 // ---------------------------------------------------------------- pending

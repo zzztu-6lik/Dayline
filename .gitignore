@@ -1,6 +1,7 @@
 node_modules/
 dist/
 data/
+notes/
 *.db
 *.db-wal
 *.db-shm

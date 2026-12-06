@@ -15,6 +15,8 @@ export interface DaylineEvent {
   tags: string[];
   /** 同一批 AI 写入共享一个 batchId，用于整批撤销 */
   batchId: string | null;
+  /** 学习笔记文件名（相对 notes/），null 表示这篇还没写 */
+  notePath: string | null;
   createdAt: string;
   updatedAt: string;
 }

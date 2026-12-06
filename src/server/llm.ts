@@ -22,12 +22,11 @@ export function endpointOf(baseUrl: string): string {
   return `${trimmed}/chat/completions`;
 }
 
-/** 让模型只吐 JSON；失败就抛错，由调用方降级到规则解析。 */
-export async function chatJson(
+async function chat(
   system: string,
   user: string,
   config: LlmConfig,
-  timeoutMs = 60_000,
+  options: { json?: boolean; timeoutMs?: number } = {},
 ): Promise<string> {
   const res = await fetch(endpointOf(config.baseUrl), {
     method: "POST",
@@ -38,13 +37,13 @@ export async function chatJson(
     body: JSON.stringify({
       model: config.model,
       temperature: 0.1,
-      response_format: { type: "json_object" },
+      ...(options.json ? { response_format: { type: "json_object" } } : {}),
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },
       ],
     }),
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),
   });
 
   if (!res.ok) {
@@ -58,6 +57,26 @@ export async function chatJson(
   const content = data.choices?.[0]?.message?.content;
   if (!content) throw new Error("模型没有返回内容");
   return content;
+}
+
+/** 让模型只吐 JSON；失败就抛错，由调用方降级到规则解析。 */
+export async function chatJson(
+  system: string,
+  user: string,
+  config: LlmConfig,
+  timeoutMs = 60_000,
+): Promise<string> {
+  return chat(system, user, config, { json: true, timeoutMs });
+}
+
+/** 自由文本输出，写学习笔记用 */
+export async function chatText(
+  system: string,
+  user: string,
+  config: LlmConfig,
+  timeoutMs = 90_000,
+): Promise<string> {
+  return chat(system, user, config, { json: false, timeoutMs });
 }
 
 /** 从可能带 ```json 围栏的回复里抠出 JSON。 */

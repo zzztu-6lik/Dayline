@@ -45,6 +45,15 @@ export interface CommitResponse {
   outcomes: (AddResponse & { candidate: Candidate })[];
 }
 
+export type PushKind = "bark" | "ntfy" | "feishu" | "wecom" | "webhook";
+
+export interface Settings {
+  pushEnabled: boolean;
+  pushUrl: string;
+  pushTime: string;
+  pushLastSent: string;
+}
+
 export const api = {
   events: (from: number, to: number) =>
     request<{ events: DaylineEvent[] }>(`/api/events?from=${from}&to=${to}`),
@@ -83,4 +92,46 @@ export const api = {
     request<{ restored: number; removed: number }>(`/api/batches/${batchId}/undo`, {
       method: "POST",
     }),
+
+  note: (id: string) =>
+    request<{ exists: boolean; content: string; fileName: string | null }>(`/api/events/${id}/note`),
+
+  saveNote: (id: string, content: string) =>
+    request<{ content: string; fileName: string }>(`/api/events/${id}/note`, {
+      method: "PUT",
+      body: JSON.stringify({ content }),
+    }),
+
+  deleteNote: (id: string) =>
+    request<{ removed: boolean }>(`/api/events/${id}/note`, { method: "DELETE" }),
+
+  generateNote: (id: string, source: string) =>
+    request<{
+      view: { content: string; fileName: string };
+      engine: "llm" | "template";
+      warning?: string;
+    }>(`/api/events/${id}/note/generate`, {
+      method: "POST",
+      body: JSON.stringify({ source }),
+    }),
+
+  settings: () => request<{ settings: Settings; kind: PushKind | null }>("/api/settings"),
+
+  saveSettings: (patch: Partial<Settings>) =>
+    request<{ settings: Settings; kind: PushKind | null }>("/api/settings", {
+      method: "PUT",
+      body: JSON.stringify(patch),
+    }),
+
+  // 测试发送失败时要拿到服务端给的原因，所以这里不走 request() 的抛错逻辑
+  testPush: async (): Promise<{ ok: boolean; sent: boolean; reason: string; kind?: string }> => {
+    const res = await fetch("/api/push/test", { method: "POST" });
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    return {
+      ok: Boolean(data.ok),
+      sent: Boolean(data.sent),
+      reason: typeof data.reason === "string" ? data.reason : `请求失败（${res.status}）`,
+      kind: typeof data.kind === "string" ? data.kind : undefined,
+    };
+  },
 };

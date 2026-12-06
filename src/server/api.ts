@@ -3,7 +3,11 @@ import path from "node:path";
 import { DAY_MS, addDays, dayKeyOf, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate, ConflictChoice, EventDraft, EventStatus } from "../shared/types.ts";
 import { extractCandidates } from "./extract.ts";
+import * as notes from "./notes.ts";
+import { detectKind } from "./push.ts";
+import { runDigest } from "./scheduler.ts";
 import * as service from "./service.ts";
+import { getSettings, saveSettings, type Settings } from "./settings.ts";
 import * as store from "./store.ts";
 
 export function toMs(value: unknown): number | null {
@@ -182,6 +186,90 @@ export function createApi() {
         },
       },
     });
+  });
+
+  // ---------------------------------------------------------------- notes
+
+  app.get("/api/events/:id/note", (c) => {
+    try {
+      const note = notes.readNote(c.req.param("id"));
+      return c.json(
+        note
+          ? { ok: true, exists: true, content: note.content, fileName: note.fileName }
+          : { ok: true, exists: false, content: "", fileName: null },
+      );
+    } catch (error) {
+      return c.json(badRequest((error as Error).message), 400);
+    }
+  });
+
+  app.put("/api/events/:id/note", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { content?: unknown } | null;
+    if (typeof body?.content !== "string") return c.json(badRequest("缺少 content"), 400);
+    try {
+      const note = notes.saveNote(c.req.param("id"), body.content);
+      return c.json({ ok: true, exists: true, ...note });
+    } catch (error) {
+      return c.json(badRequest((error as Error).message), 400);
+    }
+  });
+
+  app.delete("/api/events/:id/note", (c) => {
+    try {
+      const removed = notes.removeNote(c.req.param("id"));
+      return c.json({ ok: true, removed });
+    } catch (error) {
+      return c.json(badRequest((error as Error).message), 400);
+    }
+  });
+
+  app.post("/api/events/:id/note/generate", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { source?: string } | null;
+    try {
+      const result = await notes.generateNote(
+        c.req.param("id"),
+        typeof body?.source === "string" ? body.source : "",
+      );
+      return c.json({ ok: true, ...result });
+    } catch (error) {
+      return c.json(badRequest((error as Error).message), 400);
+    }
+  });
+
+  // ---------------------------------------------------------------- settings
+
+  app.get("/api/settings", (c) => {
+    const settings = getSettings();
+    return c.json({
+      ok: true,
+      settings,
+      kind: settings.pushUrl ? detectKind(settings.pushUrl) : null,
+    });
+  });
+
+  app.put("/api/settings", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body) return c.json(badRequest("请求体不是合法 JSON"), 400);
+
+    const patch: Partial<Settings> = {};
+    if (typeof body.pushEnabled === "boolean") patch.pushEnabled = body.pushEnabled;
+    if (typeof body.pushUrl === "string") patch.pushUrl = body.pushUrl.trim();
+    if (typeof body.pushTime === "string") {
+      const match = body.pushTime.trim().match(/^(\d{1,2}):(\d{2})$/);
+      if (!match) return c.json(badRequest("pushTime 要写成 08:00 这种格式"), 400);
+      const hour = Number(match[1]);
+      const minute = Number(match[2]);
+      if (hour > 23 || minute > 59) return c.json(badRequest("pushTime 不是合法时间"), 400);
+      patch.pushTime = `${String(hour).padStart(2, "0")}:${match[2]}`;
+    }
+
+    const settings = saveSettings(patch);
+    return c.json({ ok: true, settings, kind: settings.pushUrl ? detectKind(settings.pushUrl) : null });
+  });
+
+  app.post("/api/push/test", async (c) => {
+    const result = await runDigest({ force: true, markSent: false });
+    return c.json({ ok: result.sent, ...result }, result.sent ? 200 : 502);
   });
 
   return app;

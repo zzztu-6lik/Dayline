@@ -2,6 +2,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { dayKeyOf, fmtTime, startOfDayMs } from "../shared/datetime.ts";
 import type { ConflictChoice, DaylineEvent } from "../shared/types.ts";
+import * as notes from "./notes.ts";
 import * as service from "./service.ts";
 import * as store from "./store.ts";
 
@@ -17,11 +18,13 @@ function text(body: string, isError = false): ToolResult {
   return { content: [{ type: "text", text: body }], isError };
 }
 
-export function formatEvent(event: DaylineEvent): string {
+export function formatEvent(event: DaylineEvent, withId = false): string {
   const when = event.allDay
     ? `${event.dayKey} 全天`
     : `${event.dayKey} ${fmtTime(event.startMs)}–${fmtTime(event.endMs)}`;
-  return `${when}「${event.title}」`;
+  const note = event.notePath ? " 📄" : "";
+  const id = withId ? ` id=${event.id.slice(0, 8)}` : "";
+  return `${when}「${event.title}」${note}${id}`;
 }
 
 function parseDate(value: unknown): number | null {
@@ -107,6 +110,20 @@ export const TOOL_DEFINITIONS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "dayline_write_note",
+    description:
+      "给某条日程写一篇 markdown 学习笔记（会保存成 .md 文件，覆盖这条事件原有的笔记）。先用 dayline_today 或 dayline_list_events 拿到事件的短 id。",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        event_id: { type: "string", description: "事件的短 id，例如 dayline_today 输出里 id= 后面那 8 位" },
+        markdown: { type: "string", description: "笔记正文，markdown 格式" },
+      },
+      required: ["event_id", "markdown"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 export async function runTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
@@ -114,7 +131,7 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
     case "dayline_today": {
       const snap = service.todaySnapshot();
       const lines = snap.events.length
-        ? snap.events.map((e) => `- ${formatEvent(e)}`).join("\n")
+        ? snap.events.map((e) => `- ${formatEvent(e, true)}`).join("\n")
         : "- 今天还没有任何安排";
       const pending = store.listPending("open");
       return text(
@@ -132,7 +149,12 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       if (to <= from) return text("to 必须晚于 from", true);
       const events = service.rangeEvents(from, to);
       if (events.length === 0) return text(`${dayKeyOf(from)} 到 ${dayKeyOf(to)} 之间没有安排。`);
-      return text([`${dayKeyOf(from)} 到 ${dayKeyOf(to)} 的安排：`, ...events.map((e) => `- ${formatEvent(e)}`)].join("\n"));
+      return text(
+        [
+          `${dayKeyOf(from)} 到 ${dayKeyOf(to)} 的安排：`,
+          ...events.map((e) => `- ${formatEvent(e, true)}`),
+        ].join("\n"),
+      );
     }
 
     case "dayline_add_event": {
@@ -209,6 +231,26 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
         );
       }
       return text(`✅ 两个都留，已写入 ${formatEvent(outcome.event!)}`);
+    }
+
+    case "dayline_write_note": {
+      const eventArg = typeof args.event_id === "string" ? args.event_id.trim() : "";
+      const markdown = typeof args.markdown === "string" ? args.markdown : "";
+      if (!eventArg) return text("缺少 event_id", true);
+      if (!markdown.trim()) return text("缺少 markdown 正文", true);
+
+      const matches = store.findEventsByIdPrefix(eventArg);
+      if (matches.length === 0) return text(`找不到 id 以 ${eventArg} 开头的事件`, true);
+      if (matches.length > 1) {
+        return text(
+          `id 前缀 ${eventArg} 匹配到多条：${matches.map((e) => e.title).join("、")}，请给更长的 id`,
+          true,
+        );
+      }
+
+      const event = matches[0];
+      const view = notes.saveNote(event.id, markdown);
+      return text(`✅ 已写入笔记 notes/${view.fileName}（${event.title}）`);
     }
 
     default:

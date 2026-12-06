@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS events (
   source_ref TEXT,
   tags       TEXT NOT NULL DEFAULT '[]',
   batch_id   TEXT,
+  note_path  TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -42,7 +43,20 @@ CREATE TABLE IF NOT EXISTS batches (
   ops        TEXT NOT NULL DEFAULT '[]',
   undone     INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 `;
+
+/** 老库升级：表结构是 CREATE TABLE IF NOT EXISTS 建的，加列必须单独补 */
+function ensureColumn(db: DatabaseSync, table: string, column: string, definition: string): void {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as { name: string }[];
+  if (!rows.some((row) => row.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
 
 export function resolveDbPath(): string {
   const configured = process.env.DAYLINE_DB;
@@ -62,6 +76,7 @@ export function getDb(): DatabaseSync {
   db.exec("PRAGMA busy_timeout = 5000");
   db.exec("PRAGMA foreign_keys = ON");
   db.exec(SCHEMA);
+  ensureColumn(db, "events", "note_path", "TEXT");
   cached = db;
   return db;
 }

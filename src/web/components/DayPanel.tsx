@@ -1,6 +1,7 @@
 import { dateLabel, fmtTime, relativeDayLabel } from "../../shared/datetime.ts";
 import type { DaylineEvent } from "../../shared/types.ts";
 import { dotClass, sourceLabel } from "../lib/palette.ts";
+import { NoteIcon } from "./icons.tsx";
 
 interface Props {
   dayMs: number;
@@ -9,9 +10,10 @@ interface Props {
   onAdd: () => void;
   onOpen: (event: DaylineEvent) => void;
   onToggle: (event: DaylineEvent) => void;
+  onOpenNote: (event: DaylineEvent) => void;
 }
 
-export function DayPanel({ dayMs, events, overdue, onAdd, onOpen, onToggle }: Props) {
+export function DayPanel({ dayMs, events, overdue, onAdd, onOpen, onToggle, onOpenNote }: Props) {
   return (
     <div className="card sticky top-24 flex max-h-[calc(100vh-8rem)] flex-col p-4">
       <div className="flex items-start justify-between gap-3">
@@ -81,6 +83,17 @@ export function DayPanel({ dayMs, events, overdue, onAdd, onOpen, onToggle }: Pr
                       <p className="mt-1 truncate pl-12 text-[11px] text-stone-400">{event.notes}</p>
                     ) : null}
                   </button>
+
+                  {event.notePath ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenNote(event)}
+                      title="打开学习笔记"
+                      className="mt-0.5 shrink-0 rounded-md p-1 text-stone-400 transition hover:bg-stone-200 hover:text-stone-700"
+                    >
+                      <NoteIcon className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
                 </li>
               );
             })}

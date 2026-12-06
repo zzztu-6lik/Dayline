@@ -22,6 +22,8 @@
 
 Dayline 接住的正是这一段：**对话还在原来的地方，日程落到日历上**。它不跟你要一个新的输入习惯——你还是一样跟 AI 聊天，它负责把聊天里那些带时间的承诺挑出来、写进日历、到点提醒你。
 
+现在它做四件事：**把对话变成日程** · **撞时间先问你** · **每天早上推到手机** · **给每件事留一篇可回看的笔记**。
+
 ## 一条规则，两个入口
 
 整个产品只有一条核心规则，写在 [`src/shared/conflict.ts`](src/shared/conflict.ts) 里，网页、HTTP API、MCP 三处共用同一份判定，不会出现「AI 那边判一套、界面里判另一套」：
@@ -85,7 +87,9 @@ npm start
 
 它会去查今天几号、算出周三、发现 15:00 已经有面试，然后把冲突摆给你选。
 
-五个工具：`dayline_today`（今天几号 + 今天安排，给模型算相对日期的锚点）、`dayline_list_events`、`dayline_add_event`、`dayline_pending_conflicts`、`dayline_resolve_conflict`。
+它一共有六个工具：`dayline_today`（今天几号 + 今天安排，给模型算相对日期的锚点）、`dayline_list_events`、`dayline_add_event`、`dayline_pending_conflicts`、`dayline_resolve_conflict`、`dayline_write_note`（让 AI 直接把整理好的笔记写进某条日程）。
+
+> 注意：DeepSeek / 豆包 / Kimi 的**官方网页版和 App 是封闭的**，装不了第三方工具。想「聊天时直接写日历」，得用上面这些支持 MCP 的客户端，把你的 API key 填进去——模型还是那个模型，只是换了个能装工具的壳。不想装客户端就走下面的导入。
 
 ### 路径二：对话导入（任何 AI，零配置）
 
@@ -113,6 +117,43 @@ dayline_resolve_conflict。可选 choice：keep_both / replace / discard。
 
 选择之后才会真正落库，并且整批写入都带 `batchId`，可以一键撤销（`POST /api/batches/:id/undo`）。
 
+## 每天早上一条推送
+
+日历不打开就不会提醒你，所以 Dayline 会自己把话送到手机上。网页右上角「设置」填一个地址就行，**不用服务器、不用公网 IP**：
+
+| 渠道 | 填什么 | 适合 |
+| --- | --- | --- |
+| Bark | `https://api.day.app/你的key` | iPhone |
+| ntfy | `https://ntfy.sh/你的topic` | 安卓 / 双持 / 不注册 |
+| 飞书 / 企业微信 | 群机器人的 webhook 地址 | 已经在用的话最省事 |
+| 通用 webhook | 任何收 POST 的地址 | 自己接 |
+
+地址是按域名自动识别渠道的，填一个就行。到点推的内容长这样：
+
+```text
+Dayline · 12 月 6 日
+12 月 6 日 · 周日 · 共 2 件事
+
+15:00  投递字节跳动 · 后端实习
+20:00  刷 LeetCode 每日一题
+
+⚠ 1 条时间冲突待确认
+📌 逾期 1 条：整理上周投递记录
+```
+
+一天只成功发一次；电脑晚开机几小时会补发（超过 6 小时就不打扰了）。**前提是那个时间点运行 Dayline 的电脑是开着的**——本地应用的代价，不想开电脑就得把它放到一台常开的机器上。
+
+## 学习笔记
+
+每件事都可以挂一篇 `.md` 笔记，日历上会显示一个小文件图标，点开就是在弹窗里看。
+
+![学习笔记](docs/note.png)
+
+- **存在哪**：`notes/<日期>-<标题>.md`，数据库只存文件名。文件是你的，用 VS Code 直接改，也能被 git 版本化。
+- **怎么来**：① 事件里点「写一篇」，自己写；② 点「用素材生成」，把和 AI 的对话或讲义粘进去，让模型整理成笔记；③ 在 MCP 客户端里说「把今天复习进程调度整理成笔记写进去」，AI 调 `dayline_write_note`。
+- **没配模型时**：生成一份结构化模板（一句话总结 / 关键点 / 没搞懂的 / 下一步），填两句就能用。
+- **不会覆盖你的东西**：已经写过笔记时，模型调用失败只报错，不会拿模板盖掉原文。
+
 ## 配置
 
 复制 `.env.example` 为 `.env`，启动脚本会自动加载。
@@ -124,6 +165,9 @@ dayline_resolve_conflict。可选 choice：keep_both / replace / discard。
 | `DAYLINE_LLM_BASE_URL` | `https://api.deepseek.com/v1` | 任何 OpenAI 兼容端点 |
 | `DAYLINE_LLM_API_KEY` | 空 | 留空 = 不联网，只用规则解析 |
 | `DAYLINE_LLM_MODEL` | `deepseek-chat` | 模型名 |
+| `DAYLINE_PUSH_URL` | 空 | 早报推送地址（也能在网页设置里填，那边优先） |
+| `DAYLINE_PUSH_TIME` | `08:00` | 早报发送时间 |
+| `DAYLINE_NOTES` | `./notes` | 学习笔记存放目录 |
 
 时区跟随运行机器的系统时区。
 
@@ -143,6 +187,13 @@ dayline_resolve_conflict。可选 choice：keep_both / replace / discard。
 | `GET` | `/api/batches` | 最近的写入批次 |
 | `POST` | `/api/batches/:id/undo` | 撤销一整批 |
 | `GET` | `/api/summary` | 今天 + 逾期 + 待定数量 |
+| `GET` | `/api/events/:id/note` | 读这篇笔记 |
+| `PUT` | `/api/events/:id/note` | 保存笔记（写进 `notes/`） |
+| `DELETE` | `/api/events/:id/note` | 删掉笔记 |
+| `POST` | `/api/events/:id/note/generate` | `{ source }` → 模型整理或模板 |
+| `GET` | `/api/settings` | 早报配置 + 识别出的渠道 |
+| `PUT` | `/api/settings` | 改开关 / 时间 / 推送地址 |
+| `POST` | `/api/push/test` | 立刻发一条，验证渠道通不通 |
 
 ## 目录结构
 
@@ -152,6 +203,7 @@ src/
   server/          Hono 单进程：/api + 静态资源 + MCP 工具实现
   mcp/stdio.ts     MCP stdio 入口，给桌面客户端用
   web/             React + Tailwind 的月视图界面
+notes/             学习笔记（.md，git 忽略）
 tests/             只测冲突引擎——这是唯一不允许错的逻辑
 ```
 
@@ -168,12 +220,15 @@ npm run typecheck
 - **全天事件不参与冲突判定**：全天表示「这天要做」，和任何定时事件都可以并存。
 - **单机单用户**：数据就在本地 SQLite 里，没有账号系统。
 - **时区**：跟随系统，没有做跨时区换算。
+- **早报需要电脑开着**：它是本地进程在推，不是云服务。
+- **手机日历订阅**：还没做 `calendar.ics`，因为那需要一个手机能访问到的地址（内网穿透或常开服务器）。
 
 ## Roadmap
 
 - [ ] 浏览器插件（在网页版 AI 的回复下面加一个「存进日历」按钮）
 - [ ] 拖拽改时间、周视图
-- [ ] 定时提醒 / 每日早报（需要常驻进程或 PWA 通知）
+- [ ] `calendar.ics` 订阅（手机自带日历里也能看到事件）
+- [ ] PWA 通知（要 HTTPS + 域名，投入产出比最低，最后做）
 - [ ] MCP 的 HTTP transport（给不方便跑 stdio 的客户端）
 - [ ] 日历双向同步（Google / Outlook）
 

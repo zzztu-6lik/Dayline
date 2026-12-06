@@ -16,7 +16,8 @@ export function categoryOf(event: Pick<DaylineEvent, "tags">): Category {
 }
 
 export function chipClass(event: DaylineEvent): string {
-  const base = "w-full truncate rounded-md border px-1.5 py-[3px] text-left text-[11px] leading-4 transition";
+  const base =
+    "flex w-full items-center gap-1 rounded-md border px-1.5 py-[3px] text-left text-[11px] leading-4 transition";
   if (event.status === "done") {
     return `${base} border-stone-200 bg-stone-50 text-stone-400 line-through`;
   }

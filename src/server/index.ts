@@ -6,6 +6,7 @@ import { getRequestListener } from "@hono/node-server";
 import type { ViteDevServer } from "vite";
 import { createApi } from "./api.ts";
 import { getDb, resolveDbPath } from "./db.ts";
+import { startDigestScheduler } from "./scheduler.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const isProd = process.argv.includes("--prod") || process.env.NODE_ENV === "production";
@@ -96,6 +97,8 @@ async function main() {
     console.log(`  ➜  http://localhost:${port}`);
     console.log(`  ➜  db: ${resolveDbPath()}\n`);
   });
+
+  startDigestScheduler();
 
   const shutdown = async () => {
     await vite?.close();

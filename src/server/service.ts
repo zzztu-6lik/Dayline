@@ -47,6 +47,7 @@ export function materialize(draft: EventDraft, options: AddOptions = {}): Omit<D
     source: draft.source ?? options.source ?? "manual",
     sourceRef: draft.sourceRef ?? options.sourceRef ?? null,
     tags: [...(draft.tags ?? []), ...(options.tags ?? [])],
+    notePath: null,
   };
 }
 

@@ -1,0 +1,47 @@
+import { getDb } from "./db.ts";
+
+export interface Settings {
+  /** 每日早报开关 */
+  pushEnabled: boolean;
+  /** 推送地址：Bark / ntfy / 飞书 / 企业微信机器人 / 任意 webhook */
+  pushUrl: string;
+  /** 每天几点发，HH:mm */
+  pushTime: string;
+  /** 最近一次成功发送的日期键，用来保证一天只发一次 */
+  pushLastSent: string;
+}
+
+interface SettingRow {
+  key: string;
+  value: string;
+}
+
+export function getSettings(): Settings {
+  const rows = getDb().prepare("SELECT key, value FROM settings").all() as unknown as SettingRow[];
+  const stored = new Map(rows.map((row) => [row.key, row.value]));
+
+  const pick = (key: keyof Settings, fallback: string): string =>
+    stored.has(key) ? (stored.get(key) as string) : fallback;
+
+  const envUrl = (process.env.DAYLINE_PUSH_URL ?? "").trim();
+  const url = pick("pushUrl", envUrl);
+
+  return {
+    pushEnabled: pick("pushEnabled", url ? "true" : "false") === "true",
+    pushUrl: url,
+    pushTime: pick("pushTime", (process.env.DAYLINE_PUSH_TIME ?? "08:00").trim()),
+    pushLastSent: pick("pushLastSent", ""),
+  };
+}
+
+export function saveSettings(patch: Partial<Settings>): Settings {
+  const db = getDb();
+  const statement = db.prepare(
+    "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  );
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) continue;
+    statement.run(key, String(value));
+  }
+  return getSettings();
+}

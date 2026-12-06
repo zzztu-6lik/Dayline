@@ -3,6 +3,7 @@ import type { DaylineEvent, EventDraft } from "../../shared/types.ts";
 import { dayKeyOf, fmtTime, localDateTime, startOfDayMs } from "../../shared/datetime.ts";
 import { Modal } from "./Modal.tsx";
 import { CATEGORY_LABEL, categoryOf, type Category } from "../lib/palette.ts";
+import { NoteIcon } from "./icons.tsx";
 
 interface Props {
   event?: DaylineEvent;
@@ -10,6 +11,7 @@ interface Props {
   onClose: () => void;
   onSubmit: (draft: EventDraft, id?: string) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;
+  onOpenNote?: (event: DaylineEvent) => void;
 }
 
 function defaultStartMs(dayMs: number): number {
@@ -24,7 +26,7 @@ function defaultStartMs(dayMs: number): number {
   return d.getTime();
 }
 
-export function EventModal({ event, dayMs, onClose, onSubmit, onDelete }: Props) {
+export function EventModal({ event, dayMs, onClose, onSubmit, onDelete, onOpenNote }: Props) {
   const baseDay = event ? event.startMs : defaultStartMs(dayMs ?? Date.now());
   const [title, setTitle] = useState(event?.title ?? "");
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
@@ -211,6 +213,22 @@ export function EventModal({ event, dayMs, onClose, onSubmit, onDelete }: Props)
             onChange={(e) => setNotes(e.target.value)}
           />
         </div>
+
+        {event && onOpenNote ? (
+          <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 px-3 py-2">
+            <div className="flex items-center gap-2 text-[12px] text-stone-600">
+              <NoteIcon className="h-3.5 w-3.5 text-stone-400" />
+              {event.notePath ? "这次有一篇学习笔记" : "还没有学习笔记"}
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline h-7 px-2 text-[11px]"
+              onClick={() => onOpenNote(event)}
+            >
+              {event.notePath ? "打开" : "写一篇"}
+            </button>
+          </div>
+        ) : null}
 
         {error ? (
           <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>

@@ -1,0 +1,281 @@
+import { useEffect, useState } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import type { DaylineEvent } from "../../shared/types.ts";
+import { dateLabel, fmtTime } from "../../shared/datetime.ts";
+import { api } from "../lib/api.ts";
+import { Modal } from "./Modal.tsx";
+import { NoteIcon } from "./icons.tsx";
+
+const components: Components = {
+  h1: ({ children }) => <h1 className="mb-3 mt-1 text-[17px] font-semibold">{children}</h1>,
+  h2: ({ children }) => (
+    <h2 className="mb-2 mt-5 text-[14px] font-semibold text-stone-800">{children}</h2>
+  ),
+  h3: ({ children }) => <h3 className="mb-1.5 mt-4 text-[13px] font-semibold text-stone-700">{children}</h3>,
+  p: ({ children }) => <p className="my-2 text-[13px] leading-6 text-stone-700">{children}</p>,
+  ul: ({ children }) => (
+    <ul className="my-2 list-disc space-y-1 pl-5 text-[13px] leading-6 text-stone-700">{children}</ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="my-2 list-decimal space-y-1 pl-5 text-[13px] leading-6 text-stone-700">{children}</ol>
+  ),
+  li: ({ children }) => <li className="pl-0.5">{children}</li>,
+  strong: ({ children }) => <strong className="font-semibold text-stone-900">{children}</strong>,
+  blockquote: ({ children }) => (
+    <blockquote className="my-3 border-l-2 border-stone-300 pl-3 text-[12px] leading-6 text-stone-500">
+      {children}
+    </blockquote>
+  ),
+  pre: ({ children }) => (
+    <pre className="my-3 overflow-x-auto rounded-xl bg-stone-900 p-3 text-[12px] leading-5 text-stone-100">
+      {children}
+    </pre>
+  ),
+  code: ({ className, children }) =>
+    className?.includes("language-") ? (
+      <code className={className}>{children}</code>
+    ) : (
+      <code className="rounded bg-stone-100 px-1 py-0.5 font-mono text-[12px] text-stone-800">
+        {children}
+      </code>
+    ),
+  a: ({ href, children }) => (
+    <a href={href} target="_blank" rel="noreferrer" className="text-indigo-600 underline underline-offset-2">
+      {children}
+    </a>
+  ),
+  hr: () => <hr className="my-4 border-stone-200" />,
+  table: ({ children }) => (
+    <div className="my-3 overflow-x-auto">
+      <table className="w-full border-collapse text-[12px]">{children}</table>
+    </div>
+  ),
+  th: ({ children }) => (
+    <th className="border border-stone-200 bg-stone-50 px-2 py-1 text-left font-medium">{children}</th>
+  ),
+  td: ({ children }) => <td className="border border-stone-200 px-2 py-1">{children}</td>,
+};
+
+interface Props {
+  event: DaylineEvent;
+  onClose: () => void;
+  onChanged: (message: string) => void;
+}
+
+/** 笔记正文的第一行常常就是事件标题，预览里去掉，免得和弹窗标题重复 */
+function previewContent(content: string, title: string): string {
+  const lines = content.split(/\r?\n/);
+  const first = lines[0] ?? "";
+  if (first.startsWith("# ") && first.slice(2).trim() === title.trim()) {
+    return lines.slice(1).join("\n").replace(/^\s*\n/, "");
+  }
+  return content;
+}
+
+export function NoteModal({ event, onClose, onChanged }: Props) {
+  const [loading, setLoading] = useState(true);
+  const [exists, setExists] = useState(false);
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [content, setContent] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [sourcePanel, setSourcePanel] = useState(false);
+  const [source, setSource] = useState(event.notes);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+
+  useEffect(() => {
+    void api
+      .note(event.id)
+      .then((res) => {
+        setExists(res.exists);
+        setFileName(res.fileName);
+        setContent(res.content);
+      })
+      .catch((error: Error) => setMessage({ tone: "err", text: error.message }))
+      .finally(() => setLoading(false));
+  }, [event.id]);
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const res = await api.saveNote(event.id, content);
+      setFileName(res.fileName);
+      setExists(true);
+      setEditing(false);
+      onChanged("笔记已保存");
+    } catch (error) {
+      setMessage({ tone: "err", text: (error as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await api.deleteNote(event.id);
+      onChanged("笔记已删除");
+      onClose();
+    } catch (error) {
+      setMessage({ tone: "err", text: (error as Error).message });
+      setBusy(false);
+    }
+  };
+
+  const generate = async () => {
+    setGenerating(true);
+    setMessage(null);
+    try {
+      const res = await api.generateNote(event.id, source);
+      setContent(res.view.content);
+      setFileName(res.view.fileName);
+      setExists(true);
+      setEditing(false);
+      setSourcePanel(false);
+      setMessage(
+        res.engine === "llm"
+          ? { tone: "ok", text: "模型写好了，可以直接改" }
+          : {
+              tone: "ok",
+              text: res.warning ? `模型没调通，先给了一份模板：${res.warning}` : "已生成模板，填两句就能用",
+            },
+      );
+      onChanged("笔记已生成");
+    } catch (error) {
+      setMessage({ tone: "err", text: (error as Error).message });
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const when = event.allDay
+    ? `${dateLabel(event.startMs)} 全天`
+    : `${dateLabel(event.startMs)} ${fmtTime(event.startMs)}–${fmtTime(event.endMs)}`;
+
+  return (
+    <Modal
+      title="学习笔记"
+      subtitle={`${event.title} · ${when}`}
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          <div className="flex items-center gap-1">
+            {exists ? (
+              <button
+                type="button"
+                className="btn btn-ghost px-2 text-xs"
+                onClick={() => setEditing(!editing)}
+                disabled={busy}
+              >
+                {editing ? "预览" : "编辑"}
+              </button>
+            ) : null}
+            {exists ? (
+              <button
+                type="button"
+                className="btn btn-danger px-2 text-xs"
+                onClick={remove}
+                disabled={busy}
+              >
+                删除
+              </button>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2">
+            {fileName ? (
+              <span className="hidden text-[11px] text-stone-400 sm:block">notes/{fileName}</span>
+            ) : null}
+            {editing ? (
+              <button type="button" className="btn btn-dark" onClick={save} disabled={busy}>
+                {busy ? "保存中…" : "保存"}
+              </button>
+            ) : (
+              <button type="button" className="btn btn-ghost" onClick={onClose}>
+                关闭
+              </button>
+            )}
+          </div>
+        </>
+      }
+    >
+      {loading ? (
+        <p className="py-10 text-center text-sm text-stone-400">载入中…</p>
+      ) : sourcePanel ? (
+        <div className="space-y-3">
+          <p className="text-[12px] leading-5 text-stone-500">
+            把今天学的内容粘进来——和 AI 的对话、讲义、报错信息都行。Dayline 会整理成可复习的笔记。
+          </p>
+          <textarea
+            autoFocus
+            className="input min-h-[240px] resize-none font-mono text-[12px] leading-6"
+            placeholder="比如：今天看了进程调度，时间片轮转和优先级调度…"
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+          />
+          <div className="flex items-center gap-2">
+            <button type="button" className="btn btn-dark" onClick={generate} disabled={generating}>
+              {generating ? "生成中…" : "生成笔记"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost text-xs"
+              onClick={() => setSourcePanel(false)}
+              disabled={generating}
+            >
+              取消
+            </button>
+            <span className="text-[11px] text-stone-400">没配模型时会生成一份可填的模板</span>
+          </div>
+        </div>
+      ) : editing ? (
+        <textarea
+          autoFocus
+          className="input min-h-[320px] resize-none font-mono text-[12px] leading-6"
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+        />
+      ) : exists ? (
+        <article>
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+            {previewContent(content, event.title)}
+          </ReactMarkdown>
+        </article>
+      ) : (
+        <div className="rounded-xl border border-dashed border-stone-200 px-6 py-12 text-center">
+          <NoteIcon className="mx-auto h-6 w-6 text-stone-300" />
+          <p className="mt-3 text-sm text-stone-600">这次学习还没有笔记</p>
+          <p className="mt-1 text-[12px] text-stone-400">笔记会存成 notes/ 下的 .md，可以用 VS Code 直接改</p>
+          <div className="mt-4 flex justify-center gap-2">
+            <button
+              type="button"
+              className="btn btn-outline text-xs"
+              onClick={() => {
+                setContent(`# ${event.title}\n\n`);
+                setEditing(true);
+                setExists(true);
+              }}
+            >
+              写一篇
+            </button>
+            <button type="button" className="btn btn-dark text-xs" onClick={() => setSourcePanel(true)}>
+              用素材生成
+            </button>
+          </div>
+        </div>
+      )}
+
+      {message ? (
+        <p
+          className={`mt-3 rounded-lg px-3 py-2 text-xs ${
+            message.tone === "ok" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600"
+          }`}
+        >
+          {message.text}
+        </p>
+      ) : null}
+    </Modal>
+  );
+}

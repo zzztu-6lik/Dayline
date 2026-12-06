@@ -8,12 +8,16 @@ import { EventModal } from "./components/EventModal.tsx";
 import { ImportModal } from "./components/ImportModal.tsx";
 import { PendingModal } from "./components/PendingModal.tsx";
 import { McpModal } from "./components/McpModal.tsx";
+import { SettingsModal } from "./components/SettingsModal.tsx";
+import { NoteModal } from "./components/NoteModal.tsx";
 
 type ModalState =
   | { kind: "event"; event?: DaylineEvent; dayMs?: number }
   | { kind: "import" }
   | { kind: "pending" }
   | { kind: "mcp" }
+  | { kind: "settings" }
+  | { kind: "note"; event: DaylineEvent }
   | null;
 
 interface Toast {
@@ -150,6 +154,13 @@ export default function App() {
             <button type="button" className="btn btn-ghost text-[13px]" onClick={() => setModal({ kind: "mcp" })}>
               接入 AI
             </button>
+            <button
+              type="button"
+              className="btn btn-ghost text-[13px]"
+              onClick={() => setModal({ kind: "settings" })}
+            >
+              设置
+            </button>
             <button type="button" className="btn btn-dark text-[13px]" onClick={() => setModal({ kind: "import" })}>
               导入对话
             </button>
@@ -247,6 +258,7 @@ export default function App() {
               onAdd={() => setModal({ kind: "event", dayMs: selectedDay })}
               onOpen={(event) => setModal({ kind: "event", event })}
               onToggle={(event) => void toggleEvent(event)}
+              onOpenNote={(event) => setModal({ kind: "note", event })}
             />
           </div>
         </div>
@@ -259,6 +271,18 @@ export default function App() {
           onClose={() => setModal(null)}
           onSubmit={submitEvent}
           onDelete={deleteEvent}
+          onOpenNote={(event) => setModal({ kind: "note", event })}
+        />
+      ) : null}
+
+      {modal?.kind === "note" ? (
+        <NoteModal
+          event={modal.event}
+          onClose={() => setModal(null)}
+          onChanged={(message) => {
+            notify(message);
+            void refresh();
+          }}
         />
       ) : null}
 
@@ -282,6 +306,16 @@ export default function App() {
       ) : null}
 
       {modal?.kind === "mcp" ? <McpModal onClose={() => setModal(null)} /> : null}
+
+      {modal?.kind === "settings" ? (
+        <SettingsModal
+          onClose={() => setModal(null)}
+          onSaved={(message) => {
+            setModal(null);
+            notify(message);
+          }}
+        />
+      ) : null}
 
       {toast ? (
         <div className="pointer-events-none fixed bottom-6 left-1/2 z-50 -translate-x-1/2">
