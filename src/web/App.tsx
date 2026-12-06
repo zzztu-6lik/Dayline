@@ -205,7 +205,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1440px] px-5 py-5">
+      <main className="mx-auto max-w-[1560px] px-5 py-5">
         <div className="mb-4 flex items-end justify-between gap-4">
           <div>
             <h1 className="text-[22px] font-semibold tracking-tight text-stone-900">
@@ -260,8 +260,8 @@ export default function App() {
           </div>
         ) : null}
 
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+          <div className="min-w-0 flex-1 pr-8">
             <MonthGrid
               cursorMs={cursor}
               selectedDayMs={selectedDay}

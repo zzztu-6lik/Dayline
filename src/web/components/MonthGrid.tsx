@@ -68,10 +68,11 @@ export function MonthGrid({
     .join(" ");
 
   return (
-    <div
-      className="relative overflow-hidden rounded-2xl border border-stone-200 bg-white transition-[height] duration-300 ease-out"
-      style={{ height: focused === null ? 576 : "calc(100vh - 210px)" }}
-    >
+    <div className="relative">
+      <div
+        className="overflow-hidden rounded-2xl border border-stone-200 bg-white transition-[height] duration-300 ease-out"
+        style={{ height: focused === null ? 576 : "calc(100vh - 210px)" }}
+      >
       {/* 表头：平时是星期，展开时换成这一周的信息 + 返回 */}
       {focused === null ? (
         <div className="grid h-9 grid-cols-7 border-b border-stone-200 bg-stone-50">
@@ -214,22 +215,36 @@ export function MonthGrid({
                       );
                     })}
                   </div>
-
-                  <button
-                    type="button"
-                    aria-label="展开这一周"
-                    title="展开这一周"
-                    onClick={() => setOpenWeek(weekIndex)}
-                    className="absolute right-2 top-1/2 z-10 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-500 opacity-0 shadow-sm transition hover:border-stone-900 hover:bg-stone-900 hover:text-white focus:opacity-100 group-hover/week:opacity-100"
-                  >
-                    <span className="block text-[13px] leading-none">›</span>
-                  </button>
                 </>
               )}
             </div>
           );
         })}
+        </div>
       </div>
+
+      {/* 展开键放在卡片外侧的竖向轨道里，绝不压在事件条上 */}
+      {focused === null ? (
+        <div
+          className="absolute -right-8 top-9 flex w-8 flex-col"
+          style={{ height: "calc(100% - 36px)" }}
+        >
+          {weeks.map((_, weekIndex) => (
+            <button
+              key={weekIndex}
+              type="button"
+              aria-label="展开这一周"
+              title="展开这一周"
+              onClick={() => setOpenWeek(weekIndex)}
+              className="group/chev flex flex-1 items-center justify-center"
+            >
+              <span className="flex h-6 w-6 items-center justify-center rounded-full text-[13px] leading-none text-stone-300 transition group-hover/chev:bg-stone-900 group-hover/chev:text-white">
+                ›
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
