@@ -3,6 +3,7 @@ import path from "node:path";
 import { DAY_MS, addDays, dayKeyOf, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate, ConflictChoice, EventDraft, EventStatus } from "../shared/types.ts";
 import { extractCandidates } from "./extract.ts";
+import { llmReady } from "./llm.ts";
 import * as notes from "./notes.ts";
 import { detectKind, normalizePushUrl } from "./push.ts";
 import { runDigest } from "./scheduler.ts";
@@ -37,7 +38,7 @@ export function createApi() {
       ok: true,
       name: "dayline",
       today: dayKeyOf(Date.now()),
-      llm: Boolean(process.env.DAYLINE_LLM_API_KEY),
+      llm: llmReady(),
     }),
   );
 
@@ -238,12 +239,19 @@ export function createApi() {
 
   // ---------------------------------------------------------------- settings
 
+  /** 密钥只进不出：回给前端的是「有没有配」，不是密钥本身 */
+  const publicSettings = (settings: Settings) => {
+    const { llmApiKey, ...rest } = settings;
+    return { ...rest, llmApiKeySet: Boolean(llmApiKey) };
+  };
+
   app.get("/api/settings", (c) => {
     const settings = getSettings();
     return c.json({
       ok: true,
-      settings,
+      settings: publicSettings(settings),
       kind: settings.pushUrl ? detectKind(settings.pushUrl) : null,
+      llmReady: llmReady(),
     });
   });
 
@@ -264,8 +272,21 @@ export function createApi() {
       patch.pushTime = `${String(hour).padStart(2, "0")}:${match[2]}`;
     }
 
+    // 模型：密钥留空表示「不修改」，显式清除要用 clearLlmKey
+    if (typeof body.llmBaseUrl === "string") patch.llmBaseUrl = body.llmBaseUrl.trim();
+    if (typeof body.llmModel === "string") patch.llmModel = body.llmModel.trim();
+    if (typeof body.llmApiKey === "string" && body.llmApiKey.trim()) {
+      patch.llmApiKey = body.llmApiKey.trim();
+    }
+    if (body.clearLlmKey === true) patch.llmApiKey = "";
+
     const settings = saveSettings(patch);
-    return c.json({ ok: true, settings, kind: settings.pushUrl ? detectKind(settings.pushUrl) : null });
+    return c.json({
+      ok: true,
+      settings: publicSettings(settings),
+      kind: settings.pushUrl ? detectKind(settings.pushUrl) : null,
+      llmReady: llmReady(),
+    });
   });
 
   app.post("/api/push/test", async (c) => {

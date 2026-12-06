@@ -54,6 +54,20 @@ export interface Settings {
   pushUrl: string;
   pushTime: string;
   pushLastSent: string;
+  llmBaseUrl: string;
+  llmModel: string;
+  /** 密钥只进不出，前端只知道「配没配」 */
+  llmApiKeySet: boolean;
+}
+
+export interface SettingsPayload {
+  pushEnabled?: boolean;
+  pushUrl?: string;
+  pushTime?: string;
+  llmBaseUrl?: string;
+  llmModel?: string;
+  llmApiKey?: string;
+  clearLlmKey?: boolean;
 }
 
 export const api = {
@@ -117,10 +131,10 @@ export const api = {
       body: JSON.stringify({ source }),
     }),
 
-  settings: () => request<{ settings: Settings; kind: PushKind | null }>("/api/settings"),
+  settings: () => request<{ settings: Settings; kind: PushKind | null; llmReady: boolean }>("/api/settings"),
 
-  saveSettings: (patch: Partial<Settings>) =>
-    request<{ settings: Settings; kind: PushKind | null }>("/api/settings", {
+  saveSettings: (patch: SettingsPayload) =>
+    request<{ settings: Settings; kind: PushKind | null; llmReady: boolean }>("/api/settings", {
       method: "PUT",
       body: JSON.stringify(patch),
     }),

@@ -14,6 +14,11 @@ export interface Settings {
   /** 尝试次数按天记：Webhook 类服务失败也计费，一天最多试几次 */
   pushAttemptDay: string;
   pushAttemptCount: number;
+  /** 模型：用于对话抽取和写学习笔记，任何 OpenAI 兼容端点 */
+  llmBaseUrl: string;
+  llmModel: string;
+  /** 密钥存在库里（明文，仅本机），接口层不会把它回传给前端 */
+  llmApiKey: string;
 }
 
 interface SettingRow {
@@ -39,6 +44,9 @@ export function getSettings(): Settings {
     pushLastAttempt: pick("pushLastAttempt", ""),
     pushAttemptDay: pick("pushAttemptDay", ""),
     pushAttemptCount: Number(pick("pushAttemptCount", "0")) || 0,
+    llmBaseUrl: pick("llmBaseUrl", (process.env.DAYLINE_LLM_BASE_URL ?? "https://api.deepseek.com/v1").trim()),
+    llmModel: pick("llmModel", (process.env.DAYLINE_LLM_MODEL ?? "deepseek-chat").trim()),
+    llmApiKey: pick("llmApiKey", (process.env.DAYLINE_LLM_API_KEY ?? "").trim()),
   };
 }
 

@@ -1,3 +1,5 @@
+import { getSettings } from "./settings.ts";
+
 export interface LlmConfig {
   baseUrl: string;
   apiKey: string;
@@ -7,13 +9,21 @@ export interface LlmConfig {
 /**
  * 只认 OpenAI 兼容的 /chat/completions，所以 DeepSeek、Kimi、Qwen、GLM、
  * OpenAI、Ollama、LM Studio 都能直接填进来。
+ * 优先用界面上填的（存在库里），没有才回落到 .env。
  */
 export function llmConfig(): LlmConfig | null {
-  const apiKey = (process.env.DAYLINE_LLM_API_KEY ?? "").trim();
+  const settings = getSettings();
+  const apiKey = settings.llmApiKey.trim();
   if (!apiKey) return null;
-  const baseUrl = (process.env.DAYLINE_LLM_BASE_URL ?? "https://api.openai.com/v1").trim();
-  const model = (process.env.DAYLINE_LLM_MODEL ?? "gpt-4o-mini").trim();
-  return { baseUrl, apiKey, model };
+  return {
+    baseUrl: settings.llmBaseUrl.trim() || "https://api.deepseek.com/v1",
+    apiKey,
+    model: settings.llmModel.trim() || "deepseek-chat",
+  };
+}
+
+export function llmReady(): boolean {
+  return llmConfig() !== null;
 }
 
 export function endpointOf(baseUrl: string): string {

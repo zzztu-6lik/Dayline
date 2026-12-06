@@ -107,7 +107,9 @@ export function ImportModal({ onClose, onDone }: Props) {
         step === "input" ? (
           <>
             <span className="text-[11px] text-stone-400">
-              {engine === "llm" ? "模型解析已启用" : "当前为规则解析，可在 .env 里配模型"}
+              {engine === "llm"
+                ? "模型解析已启用"
+                : "规则解析中 · 到「设置 → AI 模型」填个 key 就能理解“下周三左右”这种说法"}
             </span>
             <div className="flex gap-2">
               <button type="button" className="btn btn-ghost" onClick={onClose}>

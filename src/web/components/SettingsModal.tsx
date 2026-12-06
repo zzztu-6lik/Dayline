@@ -38,6 +38,7 @@ interface Props {
 
 export function SettingsModal({ onClose, onSaved }: Props) {
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
 
@@ -66,8 +67,13 @@ export function SettingsModal({ onClose, onSaved }: Props) {
       pushEnabled: settings.pushEnabled,
       pushUrl: settings.pushUrl,
       pushTime: settings.pushTime,
+      llmBaseUrl: settings.llmBaseUrl,
+      llmModel: settings.llmModel,
+      // 密钥框留空 = 不修改，避免每次保存都把已存的密钥清掉
+      ...(apiKeyDraft.trim() ? { llmApiKey: apiKeyDraft.trim() } : {}),
     });
     setSettings(res.settings);
+    setApiKeyDraft("");
     return true;
   };
 
@@ -109,7 +115,7 @@ export function SettingsModal({ onClose, onSaved }: Props) {
   return (
     <Modal
       title="设置"
-      subtitle="先只做一件事：每天早上一句话，告诉你今天要干嘛"
+      subtitle="模型让导入更聪明，早报让日历主动找你"
       onClose={onClose}
       footer={
         <>
@@ -199,6 +205,101 @@ export function SettingsModal({ onClose, onSaved }: Props) {
             </ul>
             <p className="mt-2 text-[11px] text-stone-400">
               地址会被自动识别成对应渠道，填一个就行。注意：那个时间点运行 Dayline 的电脑得开着。
+            </p>
+          </section>
+
+          <section className="rounded-xl border border-stone-200 p-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-[13px] font-medium text-stone-800">AI 模型</p>
+                <p className="mt-0.5 text-[11px] text-stone-400">
+                  用来把对话整理成事件、把素材写成学习笔记。不填就只用规则解析
+                </p>
+              </div>
+              <span
+                className={`chip shrink-0 ${
+                  settings.llmApiKeySet ? "bg-emerald-50 text-emerald-700" : "bg-stone-100 text-stone-500"
+                }`}
+              >
+                {settings.llmApiKeySet ? "已接入" : "未配置"}
+              </span>
+            </div>
+
+            <div className="mt-3 space-y-2.5">
+              <div>
+                <label className="label" htmlFor="llm-key">
+                  API Key
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="llm-key"
+                    type="password"
+                    autoComplete="off"
+                    className="input font-mono text-[11px]"
+                    placeholder={settings.llmApiKeySet ? "已配置，留空表示不修改" : "sk-..."}
+                    value={apiKeyDraft}
+                    onChange={(event) => setApiKeyDraft(event.target.value)}
+                  />
+                  {settings.llmApiKeySet ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost shrink-0 px-2 text-[11px] text-stone-400"
+                      onClick={async () => {
+                        const res = await api.saveSettings({ clearLlmKey: true });
+                        setSettings(res.settings);
+                        setMessage({ tone: "ok", text: "已清除密钥，导入会退回规则解析" });
+                      }}
+                    >
+                      清除
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="label" htmlFor="llm-base">
+                    接口地址
+                  </label>
+                  <input
+                    id="llm-base"
+                    className="input font-mono text-[11px]"
+                    placeholder="https://api.deepseek.com/v1"
+                    value={settings.llmBaseUrl}
+                    onChange={(event) => patch({ llmBaseUrl: event.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor="llm-model">
+                    模型
+                  </label>
+                  <input
+                    id="llm-model"
+                    className="input font-mono text-[11px]"
+                    placeholder="deepseek-chat"
+                    value={settings.llmModel}
+                    onChange={(event) => patch({ llmModel: event.target.value })}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <ul className="mt-3 space-y-1 rounded-lg bg-stone-50 p-2.5">
+              <li className="text-[11px] leading-5 text-stone-500">
+                <span className="mr-1 text-stone-400">DeepSeek</span>
+                https://api.deepseek.com/v1 · deepseek-chat
+              </li>
+              <li className="text-[11px] leading-5 text-stone-500">
+                <span className="mr-1 text-stone-400">Kimi</span>
+                https://api.moonshot.cn/v1 · moonshot-v1-8k
+              </li>
+              <li className="text-[11px] leading-5 text-stone-500">
+                <span className="mr-1 text-stone-400">本地 Ollama</span>
+                http://localhost:11434/v1 · 你拉下来的模型名（key 随便填一个）
+              </li>
+            </ul>
+            <p className="mt-2 text-[11px] text-stone-400">
+              密钥只存在本机的 data/dayline.db，界面里读不回来；填了之后导入对话会走模型理解。
             </p>
           </section>
 
