@@ -72,8 +72,8 @@ const HELP = `Dayline CLI
   today                              今天几号 + 今天的安排
   list  --from YYYY-MM-DD [--to ...] 查某个区间的安排
   add   --title 标题 [--date] [--start] [--end] [--all-day] [--notes]
-       [--repeat daily|weekly|weekdays|monthly]
-                                     写一条日程；时间冲突时不会写入，会给待定 id
+       [--repeat daily|weekly|weekdays|monthly] [--remind 15]
+                                     写一条日程；--remind 表示提前 N 分钟推微信
   pending                            还没处理的冲突
   resolve --id <待定id> --choice keep_both|replace|discard
                                      处理一条冲突
@@ -137,6 +137,7 @@ async function main(): Promise<void> {
         all_day: flags["all-day"] === true || flags.allDay === true,
         notes: text(flags.notes),
         repeat: text(flags.repeat),
+        remind_before: flags.remind ? Number(flags.remind) : undefined,
       });
       break;
 

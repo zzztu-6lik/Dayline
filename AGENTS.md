@@ -40,6 +40,7 @@ node src/cli.ts <子命令> [参数]
 | `node src/cli.ts add --title "投递字节跳动" --date 2026-12-09 --start 15:00` | 写一条定时日程 |
 | `node src/cli.ts add --title "整理投递记录" --date 2026-12-12 --all-day` | 写一条全天日程 |
 | `node src/cli.ts add --title "每周复盘" --date 2026-12-07 --start 20:00 --repeat weekly` | 写一条重复日程 |
+| `node src/cli.ts add --title "面试" --date 2026-12-09 --start 15:00 --remind 15` | 写一条会提前 15 分钟提醒的日程 |
 | `node src/cli.ts pending` | 看还没处理的冲突 |
 | `node src/cli.ts resolve --id <待定id> --choice keep_both` | 处理冲突：`keep_both` / `replace` / `discard` |
 | `node src/cli.ts stop --event <短id>` | 停掉一条重复日程 |

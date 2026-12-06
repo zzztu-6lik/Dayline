@@ -19,6 +19,10 @@ export interface DaylineEvent {
   notePath: string | null;
   /** 属于哪个重复系列；null 表示一次性事件 */
   seriesId: string | null;
+  /** 提前多少分钟推送提醒；null = 不提醒 */
+  remindBeforeMin: number | null;
+  /** 已经提醒过 / 判定过的时间点，避免重启后重发 */
+  remindedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -35,6 +39,8 @@ export interface EventDraft {
   tags?: string[];
   source?: string;
   sourceRef?: string | null;
+  /** 提前多少分钟提醒；null / 不传 = 不提醒 */
+  remindBeforeMin?: number | null;
 }
 
 export type ClassifyKind = "created" | "merged" | "duplicate" | "conflict" | "similar";

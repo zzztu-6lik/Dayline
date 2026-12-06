@@ -18,6 +18,8 @@ interface EventRow {
   batch_id: string | null;
   note_path: string | null;
   series_id: string | null;
+  remind_before_min: number | null;
+  reminded_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -55,6 +57,8 @@ function rowToEvent(row: EventRow): DaylineEvent {
     batchId: row.batch_id,
     notePath: row.note_path ?? null,
     seriesId: row.series_id ?? null,
+    remindBeforeMin: row.remind_before_min === null ? null : Number(row.remind_before_min),
+    remindedAt: row.reminded_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -99,8 +103,8 @@ export function insertEvent(event: DaylineEvent): void {
   getDb()
     .prepare(
       `INSERT INTO events
-        (id, title, start_ms, end_ms, all_day, day_key, notes, status, source, source_ref, tags, batch_id, note_path, series_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, title, start_ms, end_ms, all_day, day_key, notes, status, source, source_ref, tags, batch_id, note_path, series_id, remind_before_min, reminded_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       event.id,
@@ -117,6 +121,8 @@ export function insertEvent(event: DaylineEvent): void {
       event.batchId,
       event.notePath,
       event.seriesId,
+      event.remindBeforeMin,
+      event.remindedAt,
       event.createdAt,
       event.updatedAt,
     );
@@ -127,8 +133,8 @@ export function insertEventIfAbsent(event: DaylineEvent): boolean {
   const res = getDb()
     .prepare(
       `INSERT OR IGNORE INTO events
-        (id, title, start_ms, end_ms, all_day, day_key, notes, status, source, source_ref, tags, batch_id, note_path, series_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, title, start_ms, end_ms, all_day, day_key, notes, status, source, source_ref, tags, batch_id, note_path, series_id, remind_before_min, reminded_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       event.id,
@@ -145,14 +151,15 @@ export function insertEventIfAbsent(event: DaylineEvent): boolean {
       event.batchId,
       event.notePath,
       event.seriesId,
+      event.remindBeforeMin,
+      event.remindedAt,
       event.createdAt,
       event.updatedAt,
     );
   return Number(res.changes) > 0;
 }
 
-/** 备份用：整库读出来 */
-export function listAllEvents(): DaylineEvent[] {
+/** 备份用：整库读出来 */export function listAllEvents(): DaylineEvent[] {
   const rows = getDb()
     .prepare(`SELECT * FROM events ORDER BY start_ms ASC`)
     .all() as unknown as EventRow[];
@@ -197,6 +204,7 @@ export interface EventPatch {
   notes?: string;
   status?: EventStatus;
   tags?: string[];
+  remindBeforeMin?: number | null;
 }
 
 export function updateEvent(id: string, patch: EventPatch): DaylineEvent | null {
@@ -211,9 +219,13 @@ export function updateEvent(id: string, patch: EventPatch): DaylineEvent | null 
   if (patch.startMs !== undefined || patch.allDay !== undefined) {
     next.dayKey = dayKeyOf(next.startMs);
   }
+  // 改了时间或提醒设置，之前的「已提醒」标记就作废，否则新时间不会响
+  if (patch.startMs !== undefined || patch.remindBeforeMin !== undefined) {
+    next.remindedAt = null;
+  }
   getDb()
     .prepare(
-      `UPDATE events SET title=?, start_ms=?, end_ms=?, all_day=?, day_key=?, notes=?, status=?, tags=?, updated_at=? WHERE id=?`,
+      `UPDATE events SET title=?, start_ms=?, end_ms=?, all_day=?, day_key=?, notes=?, status=?, tags=?, remind_before_min=?, reminded_at=?, updated_at=? WHERE id=?`,
     )
     .run(
       next.title,
@@ -224,6 +236,8 @@ export function updateEvent(id: string, patch: EventPatch): DaylineEvent | null 
       next.notes,
       next.status,
       JSON.stringify(next.tags),
+      next.remindBeforeMin,
+      next.remindedAt,
       next.updatedAt,
       id,
     );
@@ -367,6 +381,49 @@ export function listRecentBatches(limit = 20): Batch[] {
     .prepare(`SELECT * FROM batches ORDER BY created_at DESC LIMIT ?`)
     .all(limit) as unknown as BatchRow[];
   return rows.map(rowToBatch);
+}
+
+// ---------------------------------------------------------------- 提醒与推送记录
+
+/** 到点该提醒的事件（窗口由调用方给，避免服务重启后漏掉） */
+export function listDueReminders(now: number, windowMs: number): DaylineEvent[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT * FROM events
+        WHERE remind_before_min IS NOT NULL AND reminded_at IS NULL
+          AND status = 'planned' AND all_day = 0
+          AND (start_ms - remind_before_min * 60000) <= ?
+          AND (start_ms - remind_before_min * 60000) > ?`,
+    )
+    .all(now, now - windowMs) as unknown as EventRow[];
+  return rows.map(rowToEvent);
+}
+
+export function markReminded(id: string, atIso: string): void {
+  getDb().prepare(`UPDATE events SET reminded_at = ? WHERE id = ?`).run(atIso, id);
+}
+
+export function logPush(
+  kind: string,
+  title: string,
+  status: "sent" | "skipped" | "failed",
+): void {
+  const now = new Date();
+  getDb()
+    .prepare(`INSERT INTO push_log (id, at, day_key, kind, title, status) VALUES (?, ?, ?, ?, ?, ?)`)
+    .run(randomUUID(), now.toISOString(), dayKeyOf(now.getTime()), kind, title, status);
+}
+
+/** 当天已经算掉的推送条数（只数真正发出去的） */
+export function countPushesToday(dayKey: string, kind?: string): number {
+  const row = kind
+    ? getDb()
+        .prepare(`SELECT COUNT(*) AS n FROM push_log WHERE day_key = ? AND kind = ? AND status = 'sent'`)
+        .get(dayKey, kind)
+    : getDb()
+        .prepare(`SELECT COUNT(*) AS n FROM push_log WHERE day_key = ? AND status = 'sent'`)
+        .get(dayKey);
+  return Number((row as { n: number }).n);
 }
 
 // ---------------------------------------------------------------- series

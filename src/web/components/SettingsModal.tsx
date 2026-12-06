@@ -15,7 +15,7 @@ const KIND_LABEL: Record<PushKind, string> = {
 const EXAMPLES = [
   {
     kind: "推荐 · 全平台",
-    text: "微信：打开 sct.ftqq.com 扫码登录，把 SCT 开头那串 SendKey 粘进来就行，不用自己拼地址。iPhone、安卓都不用装 App（免费版每天 5 条，早报一天只用 1 条）",
+    text: "微信：打开 sct.ftqq.com 扫码登录，把 SCT 开头那串 SendKey 粘进来就行，不用自己拼地址。iPhone、安卓都不用装 App。注意：免费版每天最多推 5 条，这是 Server酱 的限制，不是 Dayline 的；所以早报固定占 1 条，剩下 4 条留给事件提醒",
   },
   {
     kind: "不想用第三方",
@@ -206,8 +206,7 @@ export function SettingsModal({ onClose, onSaved }: Props) {
                 <p className="text-[13px] font-medium text-stone-800">每日早报</p>
                 <p className="mt-0.5 text-[11px] text-stone-400">
                   到点把「今天几件事 + 冲突 + 逾期」推到你手机上
-                </p>
-              </div>
+                </p>              </div>
               <button
                 type="button"
                 onClick={() => patch({ pushEnabled: !settings.pushEnabled })}
@@ -236,6 +235,11 @@ export function SettingsModal({ onClose, onSaved }: Props) {
                 onChange={(event) => patch({ pushTime: event.target.value })}
               />
             </div>
+
+            <p className="mt-3 rounded-lg bg-stone-50 px-2.5 py-2 text-[11px] leading-5 text-stone-500">
+              免费版每天只能推 <b>5 条</b>，这是 Server酱 自己的限制。Dayline 这么分：早报固定占{' '}
+              <b>1 条</b>，剩下 <b>4 条</b> 留给你在创建事件时手动勾选的到点提醒。额度用完后当天不再推送，第二天自动恢复。
+            </p>
 
             <div className="mt-2.5">
               <label className="label" htmlFor="push-url">

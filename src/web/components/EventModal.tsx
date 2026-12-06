@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DaylineEvent, EventDraft } from "../../shared/types.ts";
 import { dayKeyOf, fmtTime, localDateTime, startOfDayMs } from "../../shared/datetime.ts";
+import { REMIND_MINUTES } from "../../shared/reminder.ts";
+import { api } from "../lib/api.ts";
 import { Modal } from "./Modal.tsx";
 import { CATEGORY_LABEL, categoryOf, type Category } from "../lib/palette.ts";
 import { NoteIcon, RepeatIcon } from "./icons.tsx";
@@ -51,8 +53,17 @@ export function EventModal({
   const [category, setCategory] = useState<Category>(event ? categoryOf(event) : "job");
   const [notes, setNotes] = useState(event?.notes ?? "");
   const [repeat, setRepeat] = useState<RepeatRule | "none">("none");
+  const [remind, setRemind] = useState<number | null>(event?.remindBeforeMin ?? null);
+  const [quotaLeft, setQuotaLeft] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void api
+      .quota()
+      .then((res) => setQuotaLeft(res.reminderLeft))
+      .catch(() => setQuotaLeft(null));
+  }, []);
 
   const save = async () => {
     const trimmed = title.trim();
@@ -76,6 +87,7 @@ export function EventModal({
           allDay,
           notes: notes.trim(),
           tags: [CATEGORY_LABEL[category]],
+          remindBeforeMin: allDay ? null : remind,
         },
         repeat === "none" ? null : repeat,
         event?.id,
@@ -252,6 +264,31 @@ export function EventModal({
             >
               停止重复
             </button>
+          </div>
+        ) : null}
+
+        {!allDay ? (
+          <div>
+            <label className="label" htmlFor="event-remind">
+              到点提醒（推到微信）
+            </label>
+            <select
+              id="event-remind"
+              className="input"
+              value={remind === null ? "none" : String(remind)}
+              onChange={(e) => setRemind(e.target.value === "none" ? null : Number(e.target.value))}
+            >
+              <option value="none">不提醒</option>
+              {REMIND_MINUTES.map((minutes) => (
+                <option key={minutes} value={minutes}>
+                  提前 {minutes} 分钟
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] leading-5 text-stone-400">
+              Server酱 免费版每天只能推 5 条，这是它自己的限制；早报固定占 1 条，
+              剩下 {quotaLeft ?? 4} 条给提醒。全天的日程不单独提醒，交给早报。
+            </p>
           </div>
         ) : null}
 

@@ -1,7 +1,9 @@
 import { dayKeyOf } from "../shared/datetime.ts";
 import { buildDigest, sendPush } from "./push.ts";
+import { runReminders } from "./reminders.ts";
 import { ensureSeriesHorizon } from "./service.ts";
 import { getSettings, saveSettings } from "./settings.ts";
+import * as store from "./store.ts";
 
 const TICK_MS = 30_000;
 /** 电脑晚开机几小时也补发，但太晚了就别打扰了 */
@@ -68,6 +70,7 @@ export async function runDigest(
 
   if (result.ok && options.markSent !== false) {
     saveSettings({ pushLastSent: today });
+    store.logPush("digest", digest.title, "sent");
   }
 
   return {
@@ -94,6 +97,7 @@ export function startDigestScheduler(): void {
     }
 
     void runDigest().catch((error) => console.error("[dayline] 早报调度出错:", error));
+    void runReminders().catch((error) => console.error("[dayline] 提醒出错:", error));
   };
   setTimeout(tick, 5_000);
   const timer = setInterval(tick, TICK_MS);

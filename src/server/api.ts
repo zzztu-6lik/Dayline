@@ -7,6 +7,7 @@ import { listModelOptions, llmConfig, llmReady, resolveModel, testLlm } from "./
 import { lanAddress, lanEnabled } from "./net.ts";
 import * as notes from "./notes.ts";
 import { detectKind, normalizePushUrl } from "./push.ts";
+import { pushQuota } from "./reminders.ts";
 import { runDigest } from "./scheduler.ts";
 import * as service from "./service.ts";
 import { getSettings, saveSettings, type Settings } from "./settings.ts";
@@ -70,6 +71,7 @@ export function createApi() {
       tags: Array.isArray(body.tags) ? (body.tags as string[]) : [],
       source: typeof body.source === "string" ? body.source : "manual",
       sourceRef: typeof body.sourceRef === "string" ? body.sourceRef : null,
+      remindBeforeMin: typeof body.remindBeforeMin === "number" ? body.remindBeforeMin : null,
     };
 
     try {
@@ -127,6 +129,11 @@ export function createApi() {
     if (Array.isArray(body.tags)) patch.tags = body.tags as string[];
     if (typeof body.status === "string" && STATUSES.includes(body.status as EventStatus)) {
       patch.status = body.status as EventStatus;
+    }
+    if (body.remindBeforeMin === null) {
+      patch.remindBeforeMin = null;
+    } else if (typeof body.remindBeforeMin === "number") {
+      patch.remindBeforeMin = body.remindBeforeMin;
     }
 
     const updated = store.updateEvent(id, patch);
@@ -372,6 +379,8 @@ export function createApi() {
     const result = await runDigest({ force: true, markSent: false });
     return c.json({ ok: result.sent, ...result }, result.sent ? 200 : 502);
   });
+
+  app.get("/api/push/quota", (c) => c.json({ ok: true, ...pushQuota() }));
 
   app.post("/api/llm/test", async (c) => {
     const config = llmConfig();

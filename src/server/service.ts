@@ -53,6 +53,8 @@ export function materialize(draft: EventDraft, options: AddOptions = {}): Omit<D
     tags: [...(draft.tags ?? []), ...(options.tags ?? [])],
     notePath: null,
     seriesId: null,
+    remindBeforeMin: draft.remindBeforeMin ?? null,
+    remindedAt: null,
   };
 }
 
@@ -249,6 +251,8 @@ export function materializeSeries(series: EventSeries, fromMs: number, toMs: num
       batchId: null,
       notePath: null,
       seriesId: series.id,
+      remindBeforeMin: null,
+      remindedAt: null,
       createdAt: now,
       updatedAt: now,
     };

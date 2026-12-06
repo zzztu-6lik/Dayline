@@ -84,6 +84,11 @@ export const TOOL_DEFINITIONS = [
         end: { type: "string", description: "结束时间 HH:mm，可省略（默认 1 小时）" },
         all_day: { type: "boolean", description: "是否为全天事件" },
         notes: { type: "string", description: "补充说明，可省略" },
+        remind_before: {
+          type: "number",
+          description:
+            "提前多少分钟推送到手机（5/15/30/60）。只在用户明确要求提醒时传，全天事件不提醒",
+        },
         repeat: {
           type: "string",
           enum: ["daily", "weekly", "weekdays", "monthly"],
@@ -201,6 +206,8 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
         allDay,
         notes: typeof args.notes === "string" ? args.notes : "",
         source: "mcp",
+        remindBeforeMin:
+          !allDay && typeof args.remind_before === "number" ? args.remind_before : null,
       };
 
       if (isRepeatRule(args.repeat)) {

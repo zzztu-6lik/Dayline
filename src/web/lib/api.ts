@@ -170,6 +170,16 @@ export const api = {
 
   models: () => request<{ options: ModelOption[] }>("/api/models"),
 
+  quota: () =>
+    request<{
+      limit: number;
+      digestReserved: number;
+      reminderBudget: number;
+      reminderUsed: number;
+      reminderLeft: number;
+      sentToday: number;
+    }>("/api/push/quota"),
+
   commitImport: (candidates: Candidate[], sourceRef?: string) =>
     request<CommitResponse>("/api/import/commit", {
       method: "POST",

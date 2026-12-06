@@ -72,6 +72,17 @@ CREATE TABLE IF NOT EXISTS event_series_skips (
   start_ms  INTEGER NOT NULL,
   PRIMARY KEY (series_id, start_ms)
 );
+
+-- 每次真正发出去的推送都记一条，用来算当天的额度
+CREATE TABLE IF NOT EXISTS push_log (
+  id     TEXT PRIMARY KEY,
+  at     TEXT NOT NULL,
+  day_key TEXT NOT NULL,
+  kind   TEXT NOT NULL,
+  title  TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'sent'
+);
+CREATE INDEX IF NOT EXISTS idx_push_log_day ON push_log(day_key);
 `;
 
 /** 老库升级：表结构是 CREATE TABLE IF NOT EXISTS 建的，加列必须单独补 */
@@ -102,6 +113,8 @@ export function getDb(): DatabaseSync {
   db.exec(SCHEMA);
   ensureColumn(db, "events", "note_path", "TEXT");
   ensureColumn(db, "events", "series_id", "TEXT");
+  ensureColumn(db, "events", "remind_before_min", "INTEGER");
+  ensureColumn(db, "events", "reminded_at", "TEXT");
   ensureColumn(db, "pending", "reason", "TEXT NOT NULL DEFAULT 'overlap'");
   // 重复展开必须幂等：同一个系列同一时刻只允许一条
   db.exec(

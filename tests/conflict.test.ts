@@ -30,6 +30,8 @@ function ev(patch: Partial<DaylineEvent> & { title: string; startMs: number }): 
     batchId: null,
     notePath: null,
     seriesId: null,
+    remindBeforeMin: null,
+    remindedAt: null,
     createdAt: "",
     updatedAt: "",
     ...patch,
