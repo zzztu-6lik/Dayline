@@ -37,3 +37,24 @@ export function PlusIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+/** 重复日程的标记 */
+export function RepeatIcon({ className }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M17 2l3 3-3 3" />
+      <path d="M20 5H8a5 5 0 0 0-5 5" />
+      <path d="M7 22l-3-3 3-3" />
+      <path d="M4 19h12a5 5 0 0 0 5-5" />
+    </svg>
+  );
+}

@@ -1,7 +1,7 @@
 import { WEEKDAYS, dayKeyOf, fmtTime, monthMatrix, startOfDayMs } from "../../shared/datetime.ts";
 import type { DaylineEvent } from "../../shared/types.ts";
 import { chipClass } from "../lib/palette.ts";
-import { NoteIcon } from "./icons.tsx";
+import { NoteIcon, RepeatIcon } from "./icons.tsx";
 
 interface Props {
   cursorMs: number;
@@ -109,8 +109,11 @@ export function MonthGrid({ cursorMs, selectedDayMs, events, onSelectDay, onAddE
                       {event.allDay ? "·" : fmtTime(event.startMs)}
                     </span>
                     <span className="truncate">{event.title}</span>
-                    {event.notePath ? (
-                      <NoteIcon className="ml-auto h-3 w-3 shrink-0 opacity-40" />
+                    {event.seriesId || event.notePath ? (
+                      <span className="ml-auto flex shrink-0 items-center gap-0.5">
+                        {event.seriesId ? <RepeatIcon className="h-3 w-3 opacity-35" /> : null}
+                        {event.notePath ? <NoteIcon className="h-3 w-3 opacity-40" /> : null}
+                      </span>
                     ) : null}
                   </button>
                 ))}

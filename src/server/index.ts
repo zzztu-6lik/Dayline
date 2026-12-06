@@ -7,6 +7,7 @@ import type { ViteDevServer } from "vite";
 import { createApi } from "./api.ts";
 import { getDb, resolveDbPath } from "./db.ts";
 import { startDigestScheduler } from "./scheduler.ts";
+import { ensureSeriesHorizon } from "./service.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const isProd = process.argv.includes("--prod") || process.env.NODE_ENV === "production";
@@ -53,6 +54,10 @@ function serveStatic(req: import("node:http").IncomingMessage, res: import("node
 async function main() {
   // 提前建表，避免 Web 和 MCP 两个进程同时首次初始化
   getDb();
+
+  // 重复日程只预生成到一个滚动窗口，冷启动时补齐
+  const added = ensureSeriesHorizon();
+  if (added > 0) console.log(`[dayline] 补齐了 ${added} 次重复日程`);
 
   const app = createApi();
   const apiListener = getRequestListener(app.fetch);

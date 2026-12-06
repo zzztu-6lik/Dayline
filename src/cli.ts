@@ -69,10 +69,12 @@ const HELP = `Dayline CLI
   today                              今天几号 + 今天的安排
   list  --from YYYY-MM-DD [--to ...] 查某个区间的安排
   add   --title 标题 [--date] [--start] [--end] [--all-day] [--notes]
+       [--repeat daily|weekly|weekdays|monthly]
                                      写一条日程；时间冲突时不会写入，会给待定 id
   pending                            还没处理的冲突
   resolve --id <待定id> --choice keep_both|replace|discard
                                      处理一条冲突
+  stop  --event <短id>               停掉一条重复日程（未来的删掉，过去的留着）
   note  --event <短id> (--markdown 文本 | --file 路径)
                                      给某条日程写学习笔记
   init  [--path 目录]                给另一个项目写 Dayline 说明（默认当前目录）
@@ -128,6 +130,7 @@ async function main(): Promise<void> {
         end: text(flags.end),
         all_day: flags["all-day"] === true || flags.allDay === true,
         notes: text(flags.notes),
+        repeat: text(flags.repeat),
       });
       break;
 
@@ -140,6 +143,10 @@ async function main(): Promise<void> {
         pending_id: text(flags.id),
         choice: text(flags.choice),
       });
+      break;
+
+    case "stop":
+      result = await runTool("dayline_stop_series", { event_id: text(flags.event) });
       break;
 
     case "note": {

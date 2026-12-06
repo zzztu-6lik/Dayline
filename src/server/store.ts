@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { dayKeyOf } from "../shared/datetime.ts";
 import { getDb } from "./db.ts";
-import type { DaylineEvent, EventDraft, PendingItem, EventStatus } from "../shared/types.ts";
+import type { DaylineEvent, EventDraft, PendingItem, EventSeries, EventStatus } from "../shared/types.ts";
 
 interface EventRow {
   id: string;
@@ -17,6 +17,7 @@ interface EventRow {
   tags: string;
   batch_id: string | null;
   note_path: string | null;
+  series_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -53,6 +54,7 @@ function rowToEvent(row: EventRow): DaylineEvent {
     tags,
     batchId: row.batch_id,
     notePath: row.note_path ?? null,
+    seriesId: row.series_id ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -97,8 +99,8 @@ export function insertEvent(event: DaylineEvent): void {
   getDb()
     .prepare(
       `INSERT INTO events
-        (id, title, start_ms, end_ms, all_day, day_key, notes, status, source, source_ref, tags, batch_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, title, start_ms, end_ms, all_day, day_key, notes, status, source, source_ref, tags, batch_id, note_path, series_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       event.id,
@@ -113,9 +115,40 @@ export function insertEvent(event: DaylineEvent): void {
       event.sourceRef,
       JSON.stringify(event.tags),
       event.batchId,
+      event.notePath,
+      event.seriesId,
       event.createdAt,
       event.updatedAt,
     );
+}
+
+/** 重复展开用：同一系列同一时刻已存在就跳过，不报错 */
+export function insertEventIfAbsent(event: DaylineEvent): boolean {
+  const res = getDb()
+    .prepare(
+      `INSERT OR IGNORE INTO events
+        (id, title, start_ms, end_ms, all_day, day_key, notes, status, source, source_ref, tags, batch_id, note_path, series_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      event.id,
+      event.title,
+      event.startMs,
+      event.endMs,
+      event.allDay ? 1 : 0,
+      event.dayKey,
+      event.notes,
+      event.status,
+      event.source,
+      event.sourceRef,
+      JSON.stringify(event.tags),
+      event.batchId,
+      event.notePath,
+      event.seriesId,
+      event.createdAt,
+      event.updatedAt,
+    );
+  return Number(res.changes) > 0;
 }
 
 export interface EventPatch {
@@ -296,4 +329,110 @@ export function listRecentBatches(limit = 20): Batch[] {
     .prepare(`SELECT * FROM batches ORDER BY created_at DESC LIMIT ?`)
     .all(limit) as unknown as BatchRow[];
   return rows.map(rowToBatch);
+}
+
+// ---------------------------------------------------------------- series
+
+interface SeriesRow {
+  id: string;
+  created_at: string;
+  title: string;
+  start_ms: number;
+  end_ms: number;
+  all_day: number;
+  notes: string;
+  tags: string;
+  source: string;
+  source_ref: string | null;
+  rule: string;
+  until_ms: number | null;
+  active: number;
+}
+
+function rowToSeries(row: SeriesRow): EventSeries {
+  let tags: string[] = [];
+  try {
+    const parsed = JSON.parse(row.tags);
+    if (Array.isArray(parsed)) tags = parsed.filter((t): t is string => typeof t === "string");
+  } catch {
+    tags = [];
+  }
+  return {
+    id: row.id,
+    createdAt: row.created_at,
+    title: row.title,
+    startMs: Number(row.start_ms),
+    endMs: Number(row.end_ms),
+    allDay: Number(row.all_day) !== 0,
+    notes: row.notes,
+    tags,
+    source: row.source,
+    sourceRef: row.source_ref,
+    rule: row.rule as EventSeries["rule"],
+    untilMs: row.until_ms === null ? null : Number(row.until_ms),
+    active: Number(row.active) !== 0,
+  };
+}
+
+export function insertSeries(series: EventSeries): void {
+  getDb()
+    .prepare(
+      `INSERT INTO event_series
+        (id, created_at, title, start_ms, end_ms, all_day, notes, tags, source, source_ref, rule, until_ms, active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      series.id,
+      series.createdAt,
+      series.title,
+      series.startMs,
+      series.endMs,
+      series.allDay ? 1 : 0,
+      series.notes,
+      JSON.stringify(series.tags),
+      series.source,
+      series.sourceRef,
+      series.rule,
+      series.untilMs,
+      series.active ? 1 : 0,
+    );
+}
+
+export function getSeries(id: string): EventSeries | null {
+  const row = getDb().prepare(`SELECT * FROM event_series WHERE id = ?`).get(id) as unknown as
+    | SeriesRow
+    | undefined;
+  return row ? rowToSeries(row) : null;
+}
+
+export function listActiveSeries(): EventSeries[] {
+  const rows = getDb()
+    .prepare(`SELECT * FROM event_series WHERE active = 1`)
+    .all() as unknown as SeriesRow[];
+  return rows.map(rowToSeries);
+}
+
+export function setSeriesActive(id: string, active: boolean): void {
+  getDb().prepare(`UPDATE event_series SET active = ? WHERE id = ?`).run(active ? 1 : 0, id);
+}
+
+export function addSeriesSkip(seriesId: string, startMs: number): void {
+  getDb()
+    .prepare(`INSERT OR IGNORE INTO event_series_skips (series_id, start_ms) VALUES (?, ?)`)
+    .run(seriesId, startMs);
+}
+
+export function listSeriesSkips(seriesId: string): Set<number> {
+  const rows = getDb()
+    .prepare(`SELECT start_ms FROM event_series_skips WHERE series_id = ?`)
+    .all(seriesId) as unknown as { start_ms: number }[];
+  return new Set(rows.map((row) => Number(row.start_ms)));
+}
+
+/** 停掉重复时保留已经过去的，只删未来尚未发生的 */
+export function deleteSeriesOccurrencesFrom(seriesId: string, fromMs: number): number {
+  const res = getDb()
+    .prepare(`DELETE FROM events WHERE series_id = ? AND start_ms >= ?`)
+    .run(seriesId, fromMs);
+  return Number(res.changes);
 }

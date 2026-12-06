@@ -17,6 +17,8 @@ export interface DaylineEvent {
   batchId: string | null;
   /** 学习笔记文件名（相对 notes/），null 表示这篇还没写 */
   notePath: string | null;
+  /** 属于哪个重复系列；null 表示一次性事件 */
+  seriesId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -69,4 +71,21 @@ export interface Candidate {
 export interface ClassifyResult {
   kind: ClassifyKind;
   conflicts: DaylineEvent[];
+}
+
+/** 一条重复日程的规则（occurrences 是它展开出来的具体事件） */
+export interface EventSeries {
+  id: string;
+  createdAt: string;
+  title: string;
+  startMs: number;
+  endMs: number;
+  allDay: boolean;
+  notes: string;
+  tags: string[];
+  source: string;
+  sourceRef: string | null;
+  rule: "daily" | "weekly" | "weekdays" | "monthly";
+  untilMs: number | null;
+  active: boolean;
 }

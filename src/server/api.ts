@@ -10,6 +10,7 @@ import { runDigest } from "./scheduler.ts";
 import * as service from "./service.ts";
 import { getSettings, saveSettings, type Settings } from "./settings.ts";
 import * as store from "./store.ts";
+import { isRepeatRule } from "../shared/recurrence.ts";
 
 export function toMs(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -71,6 +72,32 @@ export function createApi() {
     };
 
     try {
+      if (isRepeatRule(body.repeat)) {
+        const result = service.createSeries(draft, body.repeat);
+        if (!result.ok) {
+          return c.json({
+            ok: true,
+            kind: "conflict",
+            event: null,
+            conflicts: result.conflicts.flatMap((item) => item.events),
+            pendingId: null,
+            batchId: "",
+            seriesId: null,
+            conflictStarts: result.conflicts.map((item) => item.startMs),
+          });
+        }
+        return c.json({
+          ok: true,
+          kind: "created",
+          event: null,
+          conflicts: [],
+          pendingId: null,
+          batchId: "",
+          seriesId: result.seriesId,
+          seriesCreated: result.created,
+        });
+      }
+
       const outcome = service.addEvent(draft, { batchLabel: "手动新增" });
       return c.json({ ok: true, ...outcome });
     } catch (error) {
@@ -107,8 +134,13 @@ export function createApi() {
   });
 
   app.delete("/api/events/:id", (c) => {
-    const ok = store.deleteEvent(c.req.param("id"));
+    const ok = service.deleteEventCascade(c.req.param("id"));
     return c.json(ok ? { ok: true } : badRequest("事件不存在"), ok ? 200 : 404);
+  });
+
+  app.delete("/api/series/:id", (c) => {
+    const result = service.stopSeries(c.req.param("id"));
+    return c.json(result, result.ok ? 200 : 404);
   });
 
   app.get("/api/pending", (c) => {

@@ -6,6 +6,7 @@ import type {
   EventDraft,
   PendingItem,
 } from "../../shared/types.ts";
+import type { RepeatRule } from "../../shared/recurrence.ts";
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -25,6 +26,11 @@ export interface AddResponse {
   conflicts: DaylineEvent[];
   pendingId: string | null;
   batchId: string;
+  /** 重复日程：这一批写了多少次 */
+  seriesId?: string | null;
+  seriesCreated?: number;
+  /** 重复日程被拦下时，会撞上的那几个时间点 */
+  conflictStarts?: number[];
 }
 
 export interface SummaryResponse {
@@ -79,8 +85,11 @@ export const api = {
 
   pending: () => request<{ pending: PendingItem[] }>("/api/pending"),
 
-  create: (draft: EventDraft) =>
-    request<AddResponse>("/api/events", { method: "POST", body: JSON.stringify(draft) }),
+  create: (draft: EventDraft, repeat?: RepeatRule) =>
+    request<AddResponse>("/api/events", {
+      method: "POST",
+      body: JSON.stringify(repeat ? { ...draft, repeat } : draft),
+    }),
 
   update: (id: string, patch: Record<string, unknown> | EventDraft | Record<string, string>) =>
     request<{ event: DaylineEvent }>(`/api/events/${id}`, {
@@ -89,6 +98,9 @@ export const api = {
     }),
 
   remove: (id: string) => request<{ ok: true }>(`/api/events/${id}`, { method: "DELETE" }),
+
+  stopSeries: (id: string) =>
+    request<{ ok: boolean; removed: number }>(`/api/series/${id}`, { method: "DELETE" }),
 
   resolve: (id: string, choice: ConflictChoice) =>
     request<{ action: string; event: DaylineEvent | null }>(`/api/pending/${id}/resolve`, {

@@ -2,6 +2,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { dayKeyOf, fmtTime, startOfDayMs } from "../shared/datetime.ts";
 import type { ConflictChoice, DaylineEvent } from "../shared/types.ts";
+import { isRepeatRule, REPEAT_LABEL } from "../shared/recurrence.ts";
 import * as notes from "./notes.ts";
 import * as service from "./service.ts";
 import * as store from "./store.ts";
@@ -83,6 +84,12 @@ export const TOOL_DEFINITIONS = [
         end: { type: "string", description: "结束时间 HH:mm，可省略（默认 1 小时）" },
         all_day: { type: "boolean", description: "是否为全天事件" },
         notes: { type: "string", description: "补充说明，可省略" },
+        repeat: {
+          type: "string",
+          enum: ["daily", "weekly", "weekdays", "monthly"],
+          description:
+            "重复规则，不传就是一次性事件。weekly 按 date 那天的星期几，monthly 按 date 是几号",
+        },
       },
       required: ["title"],
       additionalProperties: false,
@@ -107,6 +114,19 @@ export const TOOL_DEFINITIONS = [
         },
       },
       required: ["pending_id", "choice"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "dayline_stop_series",
+    description:
+      "停掉一条重复日程：未来还没发生的删掉，已经发生的保留。参数传这条系列里任意一次的短 id。",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        event_id: { type: "string", description: "重复日程里任意一次事件的短 id" },
+      },
+      required: ["event_id"],
       additionalProperties: false,
     },
   },
@@ -174,17 +194,32 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       const endMs = !allDay && end ? atTime(dayMs, end) : null;
       if (endMs !== null && endMs <= startMs) return text("end 必须晚于 start", true);
 
-      const outcome = service.addEvent(
-        {
-          title,
-          startMs,
-          endMs,
-          allDay,
-          notes: typeof args.notes === "string" ? args.notes : "",
-          source: "mcp",
-        },
-        { batchLabel: "AI 写入" },
-      );
+      const draft = {
+        title,
+        startMs,
+        endMs,
+        allDay,
+        notes: typeof args.notes === "string" ? args.notes : "",
+        source: "mcp",
+      };
+
+      if (isRepeatRule(args.repeat)) {
+        const result = service.createSeries(draft, args.repeat);
+        if (!result.ok) {
+          const dates = result.conflicts
+            .slice(0, 5)
+            .map((item) => dayKeyOf(item.startMs))
+            .join("、");
+          return text(
+            `⚠️ 这条重复日程没有写入：有 ${result.conflicts.length} 次会撞上已有安排（${dates}${result.conflicts.length > 5 ? "…" : ""}）。\n请先问用户：是换个时间，还是先把那几天处理掉？`,
+          );
+        }
+        return text(
+          `✅ 已按「${REPEAT_LABEL[args.repeat]}」写入 ${result.created} 次，从 ${dayKeyOf(startMs)} 开始。`,
+        );
+      }
+
+      const outcome = service.addEvent(draft, { batchLabel: "AI 写入" });
 
       if (outcome.kind === "duplicate") {
         return text(`已存在完全相同的事件「${title}」，这次没有重复写入。`);
@@ -243,6 +278,20 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
         );
       }
       return text(`✅ 两个都留，已写入 ${formatEvent(outcome.event!)}`);
+    }
+
+    case "dayline_stop_series": {
+      const arg = typeof args.event_id === "string" ? args.event_id.trim() : "";
+      if (!arg) return text("缺少 event_id", true);
+      const matches = store.findEventsByIdPrefix(arg);
+      if (matches.length === 0) return text(`找不到 id 以 ${arg} 开头的事件`, true);
+      if (matches.length > 1) return text(`id 前缀 ${arg} 匹配到多条，请给更长的 id`, true);
+      const seriesId = matches[0].seriesId;
+      if (!seriesId) return text(`「${matches[0].title}」不是重复日程。`, true);
+      const result = service.stopSeries(seriesId);
+      return text(
+        `✅ 已停止「${matches[0].title}」的重复：删掉未来 ${result.removed} 次，已经过去的保留。`,
+      );
     }
 
     case "dayline_write_note": {

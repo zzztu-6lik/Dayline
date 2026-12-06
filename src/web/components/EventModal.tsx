@@ -3,15 +3,17 @@ import type { DaylineEvent, EventDraft } from "../../shared/types.ts";
 import { dayKeyOf, fmtTime, localDateTime, startOfDayMs } from "../../shared/datetime.ts";
 import { Modal } from "./Modal.tsx";
 import { CATEGORY_LABEL, categoryOf, type Category } from "../lib/palette.ts";
-import { NoteIcon } from "./icons.tsx";
+import { NoteIcon, RepeatIcon } from "./icons.tsx";
+import type { RepeatRule } from "../../shared/recurrence.ts";
 
 interface Props {
   event?: DaylineEvent;
   dayMs?: number;
   onClose: () => void;
-  onSubmit: (draft: EventDraft, id?: string) => Promise<void>;
+  onSubmit: (draft: EventDraft, repeat: RepeatRule | null, id?: string) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;
   onOpenNote?: (event: DaylineEvent) => void;
+  onStopSeries?: (seriesId: string) => void;
 }
 
 function defaultStartMs(dayMs: number): number {
@@ -26,7 +28,15 @@ function defaultStartMs(dayMs: number): number {
   return d.getTime();
 }
 
-export function EventModal({ event, dayMs, onClose, onSubmit, onDelete, onOpenNote }: Props) {
+export function EventModal({
+  event,
+  dayMs,
+  onClose,
+  onSubmit,
+  onDelete,
+  onOpenNote,
+  onStopSeries,
+}: Props) {
   const baseDay = event ? event.startMs : defaultStartMs(dayMs ?? Date.now());
   const [title, setTitle] = useState(event?.title ?? "");
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
@@ -37,6 +47,7 @@ export function EventModal({ event, dayMs, onClose, onSubmit, onDelete, onOpenNo
   );
   const [category, setCategory] = useState<Category>(event ? categoryOf(event) : "job");
   const [notes, setNotes] = useState(event?.notes ?? "");
+  const [repeat, setRepeat] = useState<RepeatRule | "none">("none");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -63,6 +74,7 @@ export function EventModal({ event, dayMs, onClose, onSubmit, onDelete, onOpenNo
           notes: notes.trim(),
           tags: [CATEGORY_LABEL[category]],
         },
+        repeat === "none" ? null : repeat,
         event?.id,
       );
     } catch (err) {
@@ -200,6 +212,45 @@ export function EventModal({ event, dayMs, onClose, onSubmit, onDelete, onOpenNo
             ))}
           </div>
         </div>
+
+        {!event ? (
+          <div>
+            <label className="label" htmlFor="event-repeat">
+              重复
+            </label>
+            <select
+              id="event-repeat"
+              className="input"
+              value={repeat}
+              onChange={(e) => setRepeat(e.target.value as RepeatRule | "none")}
+            >
+              <option value="none">不重复</option>
+              <option value="daily">每天</option>
+              <option value="weekly">每周这一天</option>
+              <option value="weekdays">工作日（周一到周五）</option>
+              <option value="monthly">每月这一天</option>
+            </select>
+            {repeat !== "none" ? (
+              <p className="mt-1 text-[11px] text-stone-400">
+                会先往后写 4 个月；只要里面有一次撞上已有安排，整条都不会写。
+              </p>
+            ) : null}
+          </div>
+        ) : event.seriesId && onStopSeries ? (
+          <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 px-3 py-2">
+            <div className="flex items-center gap-2 text-[12px] text-stone-600">
+              <RepeatIcon className="h-3.5 w-3.5 text-stone-400" />
+              这是一条重复日程的一次
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline h-7 px-2 text-[11px]"
+              onClick={() => onStopSeries(event.seriesId as string)}
+            >
+              停止重复
+            </button>
+          </div>
+        ) : null}
 
         <div>
           <label className="label" htmlFor="event-notes">

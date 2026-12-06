@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DAY_MS, addMonths, dateLabel, dayKeyOf, monthLabel, monthMatrix, startOfDayMs } from "../shared/datetime.ts";
 import type { ConflictChoice, DaylineEvent, EventDraft, PendingItem } from "../shared/types.ts";
+import type { RepeatRule } from "../shared/recurrence.ts";
 import { api } from "./lib/api.ts";
 import { MonthGrid } from "./components/MonthGrid.tsx";
 import { DayPanel } from "./components/DayPanel.tsx";
@@ -101,16 +102,21 @@ export default function App() {
     }
   };
 
-  const submitEvent = async (draft: EventDraft, id?: string) => {
+  const submitEvent = async (draft: EventDraft, repeat: RepeatRule | null, id?: string) => {
     if (id) {
       await api.update(id, draft);
       notify("已保存");
     } else {
-      const res = await api.create(draft);
-      if (res.kind === "conflict") {
+      const res = await api.create(draft, repeat ?? undefined);
+      if (res.seriesId) {
+        notify(`已按重复规则写入 ${res.seriesCreated} 次`);
+      } else if (res.kind === "conflict" && !res.pendingId) {
+        // 重复日程被整条拦下：有某几次会撞上已有安排
+        notify(`有 ${res.conflictStarts?.length ?? 0} 次会撞上已有安排，整条没写入`, "warn");
+      } else if (res.kind === "conflict") {
         notify(`「${draft.title}」和已有安排撞了，已放进待定`, "warn");
       } else if (res.kind === "similar") {
-        notify(`这天已经有很像的事，已放进待定让你确认`, "warn");
+        notify("这天已经有很像的事，已放进待定让你确认", "warn");
       } else if (res.kind === "duplicate") {
         notify("这条已经存在，跳过了", "warn");
       } else {
@@ -118,6 +124,13 @@ export default function App() {
       }
     }
     setModal(null);
+    await refresh();
+  };
+
+  const stopSeries = async (seriesId: string) => {
+    const res = await api.stopSeries(seriesId);
+    setModal(null);
+    notify(`已停止重复，删掉未来 ${res.removed} 次`);
     await refresh();
   };
 
@@ -287,6 +300,7 @@ export default function App() {
           onSubmit={submitEvent}
           onDelete={deleteEvent}
           onOpenNote={(event) => setModal({ kind: "note", event })}
+          onStopSeries={(seriesId) => void stopSeries(seriesId)}
         />
       ) : null}
 

@@ -49,6 +49,29 @@ CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS event_series (
+  id         TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  title      TEXT NOT NULL,
+  start_ms   INTEGER NOT NULL,
+  end_ms     INTEGER NOT NULL,
+  all_day    INTEGER NOT NULL DEFAULT 0,
+  notes      TEXT NOT NULL DEFAULT '',
+  tags       TEXT NOT NULL DEFAULT '[]',
+  source     TEXT NOT NULL DEFAULT 'manual',
+  source_ref TEXT,
+  rule       TEXT NOT NULL,
+  until_ms   INTEGER,
+  active     INTEGER NOT NULL DEFAULT 1
+);
+
+-- 删掉某一次重复时留个墓碑，重新展开时不再生成它
+CREATE TABLE IF NOT EXISTS event_series_skips (
+  series_id TEXT NOT NULL,
+  start_ms  INTEGER NOT NULL,
+  PRIMARY KEY (series_id, start_ms)
+);
 `;
 
 /** 老库升级：表结构是 CREATE TABLE IF NOT EXISTS 建的，加列必须单独补 */
@@ -78,7 +101,12 @@ export function getDb(): DatabaseSync {
   db.exec("PRAGMA foreign_keys = ON");
   db.exec(SCHEMA);
   ensureColumn(db, "events", "note_path", "TEXT");
+  ensureColumn(db, "events", "series_id", "TEXT");
   ensureColumn(db, "pending", "reason", "TEXT NOT NULL DEFAULT 'overlap'");
+  // 重复展开必须幂等：同一个系列同一时刻只允许一条
+  db.exec(
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_events_series ON events(series_id, start_ms) WHERE series_id IS NOT NULL`,
+  );
   cached = db;
   return db;
 }

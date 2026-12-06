@@ -1,7 +1,7 @@
 import { dateLabel, fmtTime, relativeDayLabel } from "../../shared/datetime.ts";
 import type { DaylineEvent } from "../../shared/types.ts";
 import { dotClass, sourceLabel } from "../lib/palette.ts";
-import { NoteIcon } from "./icons.tsx";
+import { NoteIcon, RepeatIcon } from "./icons.tsx";
 
 interface Props {
   dayMs: number;
@@ -78,6 +78,9 @@ export function DayPanel({ dayMs, events, overdue, onAdd, onOpen, onToggle, onOp
                         {sourceLabel(event.source)}
                         {event.allDay ? "" : ` · 至 ${fmtTime(event.endMs)}`}
                       </span>
+                      {event.seriesId ? (
+                        <RepeatIcon className="h-3 w-3 text-stone-300" />
+                      ) : null}
                     </div>
                     {event.notes ? (
                       <p className="mt-1 truncate pl-12 text-[11px] text-stone-400">{event.notes}</p>

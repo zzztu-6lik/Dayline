@@ -39,11 +39,15 @@ node src/cli.ts <子命令> [参数]
 | `node src/cli.ts list --from 2026-12-01 --to 2026-12-08` | 查一段时间 |
 | `node src/cli.ts add --title "投递字节跳动" --date 2026-12-09 --start 15:00` | 写一条定时日程 |
 | `node src/cli.ts add --title "整理投递记录" --date 2026-12-12 --all-day` | 写一条全天日程 |
+| `node src/cli.ts add --title "每周复盘" --date 2026-12-07 --start 20:00 --repeat weekly` | 写一条重复日程 |
 | `node src/cli.ts pending` | 看还没处理的冲突 |
 | `node src/cli.ts resolve --id <待定id> --choice keep_both` | 处理冲突：`keep_both` / `replace` / `discard` |
+| `node src/cli.ts stop --event <短id>` | 停掉一条重复日程 |
 | `node src/cli.ts note --event <短id> --file note.md` | 给某条日程写学习笔记 |
 
 `add` 还支持 `--end 16:00`（结束时间）和 `--notes "补充说明"`。
+`--repeat` 可选 `daily` / `weekly` / `weekdays` / `monthly`：`weekly` 按 `--date` 那天的星期几，
+`monthly` 按 `--date` 是几号。重复日程会先往后写 4 个月，**只要里面有一次撞上已有安排，整条都不会写**。
 
 ---
 

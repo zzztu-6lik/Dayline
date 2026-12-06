@@ -1,5 +1,6 @@
 import { dayKeyOf } from "../shared/datetime.ts";
 import { buildDigest, sendPush } from "./push.ts";
+import { ensureSeriesHorizon } from "./service.ts";
 import { getSettings, saveSettings } from "./settings.ts";
 
 const TICK_MS = 30_000;
@@ -78,7 +79,20 @@ export async function runDigest(
 }
 
 export function startDigestScheduler(): void {
+  let horizonDay = "";
   const tick = () => {
+    // 每天补一次重复日程，别让它滚出窗口
+    const today = dayKeyOf(Date.now());
+    if (horizonDay !== today) {
+      horizonDay = today;
+      try {
+        const added = ensureSeriesHorizon();
+        if (added > 0) console.info(`[dayline] 补齐 ${added} 次重复日程`);
+      } catch (error) {
+        console.error("[dayline] 补齐重复日程失败:", error);
+      }
+    }
+
     void runDigest().catch((error) => console.error("[dayline] 早报调度出错:", error));
   };
   setTimeout(tick, 5_000);

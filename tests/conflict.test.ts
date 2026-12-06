@@ -29,6 +29,7 @@ function ev(patch: Partial<DaylineEvent> & { title: string; startMs: number }): 
     tags: [],
     batchId: null,
     notePath: null,
+    seriesId: null,
     createdAt: "",
     updatedAt: "",
     ...patch,

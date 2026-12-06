@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { DEFAULT_DURATION_MS, classify, sortEvents } from "../shared/conflict.ts";
 import { DAY_MS, addDays, dayKeyOf, startOfDayMs } from "../shared/datetime.ts";
+import { occurrenceStarts, type RepeatRule } from "../shared/recurrence.ts";
 import type {
   Candidate,
   ClassifyKind,
   ConflictChoice,
   DaylineEvent,
   EventDraft,
+  EventSeries,
   PendingItem,
 } from "../shared/types.ts";
 import * as store from "./store.ts";
@@ -48,6 +50,7 @@ export function materialize(draft: EventDraft, options: AddOptions = {}): Omit<D
     sourceRef: draft.sourceRef ?? options.sourceRef ?? null,
     tags: [...(draft.tags ?? []), ...(options.tags ?? [])],
     notePath: null,
+    seriesId: null,
   };
 }
 
@@ -200,6 +203,137 @@ export function importCandidates(
     const outcome = addEvent(draft, { ...options, batchId: batch.id });
     return { ...outcome, candidate };
   });
+}
+
+// ---------------------------------------------------------------- 重复日程
+
+/** 重复日程预生成到多久以后：够用，又不会凭空塞满日历 */
+export const SERIES_HORIZON_DAYS = 120;
+
+export interface SeriesCreateResult {
+  ok: boolean;
+  seriesId: string | null;
+  created: number;
+  /** 会撞上的那几次，返回给用户看 */
+  conflicts: { startMs: number; events: DaylineEvent[] }[];
+}
+
+/** 把系列展开到 [fromMs, toMs]，已存在的跳过（唯一索引兜底） */
+export function materializeSeries(series: EventSeries, fromMs: number, toMs: number): number {
+  const durationMs = series.endMs - series.startMs;
+  const skips = store.listSeriesSkips(series.id);
+  const starts = occurrenceStarts(
+    { rule: series.rule, anchorMs: series.startMs, untilMs: series.untilMs },
+    fromMs,
+    toMs,
+  );
+
+  const now = new Date().toISOString();
+  let added = 0;
+  for (const start of starts) {
+    if (skips.has(start)) continue;
+    const event: DaylineEvent = {
+      id: randomUUID(),
+      title: series.title,
+      startMs: start,
+      endMs: start + durationMs,
+      allDay: series.allDay,
+      dayKey: dayKeyOf(start),
+      notes: series.notes,
+      status: "planned",
+      source: series.source,
+      sourceRef: series.sourceRef,
+      tags: series.tags,
+      batchId: null,
+      notePath: null,
+      seriesId: series.id,
+      createdAt: now,
+      updatedAt: now,
+    };
+    if (store.insertEventIfAbsent(event)) added += 1;
+  }
+  return added;
+}
+
+/**
+ * 建一条重复日程。
+ * 先把未来四个月全部展开校验一遍：只要有任意一次撞上已有安排，就整条不写，
+ * 把撞的那几次告诉用户——不然用户会得到一个"每周三，但下周三没生成"的怪东西。
+ */
+export function createSeries(draft: EventDraft, rule: RepeatRule): SeriesCreateResult {
+  if (!draft.title || !draft.title.trim()) throw new Error("事件标题不能为空");
+
+  const base = materialize(draft, { source: draft.source });
+  const untilMs = null;
+  const horizon = Date.now() + SERIES_HORIZON_DAYS * DAY_MS;
+  const starts = occurrenceStarts(
+    { rule, anchorMs: base.startMs, untilMs },
+    base.startMs,
+    horizon,
+  );
+
+  const conflicts: { startMs: number; events: DaylineEvent[] }[] = [];
+  for (const start of starts) {
+    const probe: EventDraft = {
+      ...base,
+      startMs: start,
+      endMs: start + (base.endMs - base.startMs),
+    };
+    const result = classify(probe, nearbyEvents(start));
+    if (result.kind === "conflict") {
+      conflicts.push({ startMs: start, events: result.conflicts });
+    }
+  }
+
+  if (conflicts.length > 0) {
+    return { ok: false, seriesId: null, created: 0, conflicts };
+  }
+
+  const series: EventSeries = {
+    id: randomUUID(),
+    createdAt: new Date().toISOString(),
+    title: base.title,
+    startMs: base.startMs,
+    endMs: base.endMs,
+    allDay: base.allDay,
+    notes: base.notes,
+    tags: base.tags,
+    source: base.source,
+    sourceRef: base.sourceRef,
+    rule,
+    untilMs,
+    active: true,
+  };
+  store.insertSeries(series);
+  const created = materializeSeries(series, series.startMs, horizon);
+  return { ok: true, seriesId: series.id, created, conflicts: [] };
+}
+
+/** 服务启动和每天跑一次：把活跃系列补到窗口末尾 */
+export function ensureSeriesHorizon(): number {
+  const horizon = Date.now() + SERIES_HORIZON_DAYS * DAY_MS;
+  let added = 0;
+  for (const series of store.listActiveSeries()) {
+    added += materializeSeries(series, series.startMs, horizon);
+  }
+  return added;
+}
+
+/** 停止重复：过去发生的留着，未来的删掉 */
+export function stopSeries(seriesId: string): { ok: boolean; removed: number } {
+  const series = store.getSeries(seriesId);
+  if (!series) return { ok: false, removed: 0 };
+  const removed = store.deleteSeriesOccurrencesFrom(seriesId, Date.now());
+  store.setSeriesActive(seriesId, false);
+  return { ok: true, removed };
+}
+
+/** 删一条事件；如果是重复系列的一次，留墓碑，免得下次展开又长回来 */
+export function deleteEventCascade(id: string): boolean {
+  const event = store.getEvent(id);
+  if (!event) return false;
+  if (event.seriesId) store.addSeriesSkip(event.seriesId, event.startMs);
+  return store.deleteEvent(id);
 }
 
 export interface UndoOutcome {
