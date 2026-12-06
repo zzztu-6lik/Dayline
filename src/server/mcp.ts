@@ -190,10 +190,21 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
         return text(`已存在完全相同的事件「${title}」，这次没有重复写入。`);
       }
 
+      const proposed = allDay
+        ? `${dayKeyOf(startMs)} 全天`
+        : `${dayKeyOf(startMs)} ${fmtTime(startMs)}–${fmtTime(endMs ?? startMs + 3_600_000)}`;
+
       if (outcome.kind === "conflict") {
         const list = outcome.conflicts.map((e) => `- ${formatEvent(e)}`).join("\n");
         return text(
-          `⚠️ 时间冲突，这条还没有写入日历。\n想加入的事件：${allDay ? `${dayKeyOf(startMs)} 全天` : `${dayKeyOf(startMs)} ${fmtTime(startMs)}–${fmtTime(endMs ?? startMs + 3_600_000)}`}「${title}」\n已占用：\n${list}\n\n请先问用户想怎么办，然后用 pending_id="${outcome.pendingId}" 调用 dayline_resolve_conflict。可选 choice：${CHOICE_HINT}。`,
+          `⚠️ 时间冲突，这条还没有写入日历。\n想加入的事件：${proposed}「${title}」\n已占用：\n${list}\n\n请先问用户想怎么办，然后用 pending_id="${outcome.pendingId}" 调用 dayline_resolve_conflict。可选 choice：${CHOICE_HINT}。`,
+        );
+      }
+
+      if (outcome.kind === "similar") {
+        const list = outcome.conflicts.map((e) => `- ${formatEvent(e)}`).join("\n");
+        return text(
+          `⚠️ 这天已经有一件很像的事，这条还没有写入日历。\n想加入的事件：${proposed}「${title}」\n已有：\n${list}\n\n先问用户这是不是同一件事：是同一件 → 用 replace；不是 → 用 keep_both；不确定就不加 → discard。然后调用 dayline_resolve_conflict，pending_id="${outcome.pendingId}"。`,
         );
       }
 
@@ -204,15 +215,16 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
 
     case "dayline_pending_conflicts": {
       const pending = store.listPending("open");
-      if (pending.length === 0) return text("没有待处理的冲突。");
+      if (pending.length === 0) return text("没有待处理的事。");
       const lines = pending.map((p) => {
         const when = p.incoming.allDay
           ? `${dayKeyOf(p.incoming.startMs)} 全天`
           : `${dayKeyOf(p.incoming.startMs)} ${fmtTime(p.incoming.startMs)}`;
         const against = p.conflicts.map((e) => formatEvent(e)).join("；");
-        return `- ${p.id.slice(0, 8)}：想加入 ${when}「${p.incoming.title}」，与 ${against} 冲突`;
+        const why = p.reason === "similar" ? "与这些很像" : "与这些冲突";
+        return `- ${p.id.slice(0, 8)}：想加入 ${when}「${p.incoming.title}」，${why}：${against}`;
       });
-      return text(`待处理的冲突：\n${lines.join("\n")}`);
+      return text(`待处理：\n${lines.join("\n")}`);
     }
 
     case "dayline_resolve_conflict": {

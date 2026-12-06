@@ -109,6 +109,8 @@ export default function App() {
       const res = await api.create(draft);
       if (res.kind === "conflict") {
         notify(`「${draft.title}」和已有安排撞了，已放进待定`, "warn");
+      } else if (res.kind === "similar") {
+        notify(`这天已经有很像的事，已放进待定让你确认`, "warn");
       } else if (res.kind === "duplicate") {
         notify("这条已经存在，跳过了", "warn");
       } else {

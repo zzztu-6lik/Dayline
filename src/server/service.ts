@@ -76,18 +76,19 @@ export function addEvent(draft: EventDraft, options: AddOptions = {}): AddOutcom
     return { kind: "duplicate", event: null, conflicts: [], pendingId: null, batchId };
   }
 
-  if (result.kind === "conflict") {
+  if (result.kind === "conflict" || result.kind === "similar") {
     const pending: PendingItem = {
       id: randomUUID(),
       createdAt: new Date().toISOString(),
       status: "open",
+      reason: result.kind === "similar" ? "similar" : "overlap",
       incoming: candidate,
       conflicts: result.conflicts,
       source: candidate.source ?? options.source ?? "manual",
     };
     store.insertPending(pending);
     return {
-      kind: "conflict",
+      kind: result.kind,
       event: null,
       conflicts: result.conflicts,
       pendingId: pending.id,

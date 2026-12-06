@@ -35,16 +35,20 @@ export interface EventDraft {
   sourceRef?: string | null;
 }
 
-export type ClassifyKind = "created" | "merged" | "duplicate" | "conflict";
+export type ClassifyKind = "created" | "merged" | "duplicate" | "conflict" | "similar";
 
 export type ConflictChoice = "keep_both" | "replace" | "discard";
+
+/** 待定项是因为什么被拦下的：时间撞了，还是跟已有的事太像 */
+export type PendingReason = "overlap" | "similar";
 
 export interface PendingItem {
   id: string;
   createdAt: string;
   status: "open" | "resolved" | "discarded";
+  reason: PendingReason;
   incoming: EventDraft;
-  /** 与 incoming 时间重叠的既有事件快照 */
+  /** 与 incoming 时间重叠 / 标题相似的既有事件快照 */
   conflicts: DaylineEvent[];
   source: string;
 }

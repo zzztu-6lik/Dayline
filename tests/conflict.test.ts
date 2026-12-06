@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { classify, intervalOf, overlaps, sortEvents } from "../src/shared/conflict.ts";
+import {
+  classify,
+  intervalOf,
+  isSimilarTitle,
+  overlaps,
+  sortEvents,
+  titleSimilarity,
+} from "../src/shared/conflict.ts";
 import type { DaylineEvent, EventDraft } from "../src/shared/types.ts";
 
 /** 2026-12-07 是一个周一 */
@@ -145,5 +152,43 @@ describe("sortEvents", () => {
       ev({ title: "A", startMs: at(9) }),
     ];
     expect(sortEvents(list).map((e) => e.title)).toEqual(["全天", "A", "B"]);
+  });
+});
+
+describe("相似事件：同一天、标题很像，先问一句", () => {
+  it("包含关系算相似", () => {
+    expect(isSimilarTitle("投递字节跳动", "投递字节跳动实习")).toBe(true);
+  });
+
+  it("顺序打乱、用词重叠也算（美团那个例子）", () => {
+    expect(titleSimilarity("美团面试", "面试：美团基础架构（线上）")).toBeGreaterThanOrEqual(0.38);
+    expect(isSimilarTitle("美团面试", "面试：美团基础架构（线上）")).toBe(true);
+  });
+
+  it("两家不同公司的面试不算", () => {
+    expect(isSimilarTitle("面试阿里", "面试美团")).toBe(false);
+  });
+
+  it("两件不相干的事不算", () => {
+    expect(isSimilarTitle("复习操作系统", "投递简历")).toBe(false);
+  });
+
+  it("同一天有相似标题 → similar，不写入", () => {
+    const existing = [ev({ title: "投递字节跳动", startMs: at(10) })];
+    const res = classify(draft({ title: "投递字节跳动实习", startMs: at(14) }), existing);
+    expect(res.kind).toBe("similar");
+    expect(res.conflicts.map((e) => e.title)).toEqual(["投递字节跳动"]);
+  });
+
+  it("时间也撞了时，优先按冲突算（更严重）", () => {
+    const existing = [ev({ title: "投递字节跳动", startMs: at(15) })];
+    const res = classify(draft({ title: "投递字节跳动实习", startMs: at(15, 30) }), existing);
+    expect(res.kind).toBe("conflict");
+  });
+
+  it("不同天的相似标题不算", () => {
+    const existing = [ev({ title: "投递字节跳动", startMs: at(10) })];
+    const res = classify(draft({ title: "投递字节跳动实习", startMs: at(10) + 86_400_000 }), existing);
+    expect(res.kind).toBe("created");
   });
 });

@@ -267,14 +267,15 @@ export function ImportModal({ onClose, onDone }: Props) {
 
       {step === "result" ? (
         <div className="space-y-3">
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-5 gap-2">
             {[
               { key: "created", label: "新建", tone: "text-emerald-600" },
               { key: "merged", label: "并入当天", tone: "text-stone-700" },
               { key: "duplicate", label: "已存在", tone: "text-stone-400" },
-              { key: "conflict", label: "待确认", tone: "text-amber-600" },
+              { key: "similar", label: "很像", tone: "text-amber-600" },
+              { key: "conflict", label: "撞时间", tone: "text-amber-600" },
             ].map((item) => (
-              <div key={item.key} className="rounded-xl bg-stone-50 px-3 py-2 text-center">
+              <div key={item.key} className="rounded-xl bg-stone-50 px-2 py-2 text-center">
                 <div className={`text-lg font-semibold tabular-nums ${item.tone}`}>
                   {counts[item.key] ?? 0}
                 </div>
@@ -283,9 +284,12 @@ export function ImportModal({ onClose, onDone }: Props) {
             ))}
           </div>
 
-          {(counts.conflict ?? 0) > 0 ? (
+          {(counts.conflict ?? 0) + (counts.similar ?? 0) > 0 ? (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-              有 {counts.conflict} 条和已有安排撞了时间，已经放进待定区。关掉这个窗口后点页头的「待定」处理。
+              {(counts.conflict ?? 0) > 0 ? `有 ${counts.conflict} 条和已有安排撞了时间` : ""}
+              {(counts.conflict ?? 0) > 0 && (counts.similar ?? 0) > 0 ? "，" : ""}
+              {(counts.similar ?? 0) > 0 ? `有 ${counts.similar} 条这天已有很像的事` : ""}
+              ，都放进了待定区。关掉窗口后点页头的「待定」处理。
             </p>
           ) : null}
 
@@ -296,7 +300,11 @@ export function ImportModal({ onClose, onDone }: Props) {
                 className="flex items-center gap-2 rounded-lg px-2 py-1 text-[12px]"
               >
                 <span className="text-stone-400">
-                  {outcome.kind === "conflict" ? "⚠" : outcome.kind === "duplicate" ? "=" : "✓"}
+                  {outcome.kind === "conflict" || outcome.kind === "similar"
+                    ? "⚠"
+                    : outcome.kind === "duplicate"
+                      ? "="
+                      : "✓"}
                 </span>
                 <span className="truncate text-stone-700">{outcome.candidate.title}</span>
                 <span className="ml-auto shrink-0 text-[10px] text-stone-400">
@@ -306,7 +314,9 @@ export function ImportModal({ onClose, onDone }: Props) {
                       ? "并入"
                       : outcome.kind === "duplicate"
                         ? "跳过"
-                        : "待确认"}
+                        : outcome.kind === "similar"
+                          ? "很像"
+                          : "撞时间"}
                 </span>
               </li>
             ))}

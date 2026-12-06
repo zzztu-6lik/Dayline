@@ -25,6 +25,7 @@ interface PendingRow {
   id: string;
   created_at: string;
   status: string;
+  reason: string | null;
   incoming: string;
   conflicts: string;
   source: string;
@@ -62,6 +63,7 @@ function rowToPending(row: PendingRow): PendingItem {
     id: row.id,
     createdAt: row.created_at,
     status: (row.status as PendingItem["status"]) ?? "open",
+    reason: (row.reason as PendingItem["reason"]) ?? "overlap",
     incoming: JSON.parse(row.incoming) as EventDraft,
     conflicts: JSON.parse(row.conflicts) as DaylineEvent[],
     source: row.source,
@@ -206,11 +208,14 @@ export function findPendingByIdPrefix(prefix: string): PendingItem[] {
 
 export function insertPending(item: PendingItem): void {
   getDb()
-    .prepare(`INSERT INTO pending (id, created_at, status, incoming, conflicts, source) VALUES (?, ?, ?, ?, ?, ?)`)
+    .prepare(
+      `INSERT INTO pending (id, created_at, status, reason, incoming, conflicts, source) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
     .run(
       item.id,
       item.createdAt,
       item.status,
+      item.reason,
       JSON.stringify(item.incoming),
       JSON.stringify(item.conflicts),
       item.source,

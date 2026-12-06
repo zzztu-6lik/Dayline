@@ -1,5 +1,6 @@
 import type {
   Candidate,
+  ClassifyKind,
   ConflictChoice,
   DaylineEvent,
   EventDraft,
@@ -19,7 +20,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export interface AddResponse {
-  kind: "created" | "merged" | "duplicate" | "conflict";
+  kind: ClassifyKind;
   event: DaylineEvent | null;
   conflicts: DaylineEvent[];
   pendingId: string | null;

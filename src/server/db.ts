@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS pending (
   id         TEXT PRIMARY KEY,
   created_at TEXT NOT NULL,
   status     TEXT NOT NULL DEFAULT 'open',
+  reason     TEXT NOT NULL DEFAULT 'overlap',
   incoming   TEXT NOT NULL,
   conflicts  TEXT NOT NULL,
   source     TEXT NOT NULL DEFAULT 'manual'
@@ -77,6 +78,7 @@ export function getDb(): DatabaseSync {
   db.exec("PRAGMA foreign_keys = ON");
   db.exec(SCHEMA);
   ensureColumn(db, "events", "note_path", "TEXT");
+  ensureColumn(db, "pending", "reason", "TEXT NOT NULL DEFAULT 'overlap'");
   cached = db;
   return db;
 }

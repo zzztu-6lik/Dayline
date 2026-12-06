@@ -58,9 +58,68 @@ export function isDuplicate(incoming: TimeShape & { title: string }, existing: D
   return isSameStart(intervalOf(incoming), intervalOf(existing));
 }
 
+const NOISE = /[\s，。、：:；;！!？?（）()【】\[\]《》〈〉·\-—_/\\|"'“”,.]/g;
+const CJK = /[\u4e00-\u9fa5]/;
+
+function comparable(title: string): string {
+  return title.replace(NOISE, "").toLocaleLowerCase();
+}
+
+function bigrams(text: string): Set<string> {
+  const out = new Set<string>();
+  for (let i = 0; i < text.length - 1; i += 1) out.add(text.slice(i, i + 2));
+  return out;
+}
+
+function jaccard(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let shared = 0;
+  for (const item of a) if (b.has(item)) shared += 1;
+  const union = a.size + b.size - shared;
+  return union === 0 ? 0 : shared / union;
+}
+
+/**
+ * 标题相似度 0~1。
+ * 中文没有空格，二元组＋单字集合两种口径取大值；
+ * 另外「A 是 B 的一部分」也算相似（「投递字节跳动」⊂「投递字节跳动实习」）。
+ */
+export function titleSimilarity(a: string, b: string): number {
+  const x = comparable(a);
+  const y = comparable(b);
+  if (!x || !y) return 0;
+  if (x === y) return 1;
+
+  if (x.includes(y) || y.includes(x)) {
+    const shorter = Math.min(x.length, y.length);
+    const longer = Math.max(x.length, y.length);
+    if (shorter >= 3) return Math.max(0.6, shorter / longer);
+  }
+
+  const byBigram = jaccard(bigrams(x), bigrams(y));
+  if (!CJK.test(x) || !CJK.test(y)) return byBigram;
+
+  // 中文里顺序常被打乱（「美团面试」vs「面试：美团基础架构」），单字重合也能说明问题
+  const byChar = jaccard(new Set([...x]), new Set([...y]));
+  return Math.max(byBigram, byChar);
+}
+
+/**
+ * 阈值定在 0.38：
+ * - 「美团面试」vs「面试：美团基础架构（线上）」= 0.40 → 提醒（顺序换了，但人和事都对得上）
+ * - 「面试阿里」vs「面试美团」= 0.33 → 不提醒（两家公司，不该烦人）
+ */
+export const SIMILAR_THRESHOLD = 0.38;
+
+export function isSimilarTitle(a: string, b: string): boolean {
+  return titleSimilarity(a, b) >= SIMILAR_THRESHOLD;
+}
+
 /**
  * 写入前的唯一判定入口。UI、API、MCP 全部走这里，保证
  * 「AI 那边判一套、网页里判另一套」这种事不会发生。
+ *
+ * 判定顺序：重复 → 冲突（硬拦）→ 相似（软拦，先问一句）→ 直接写。
  */
 export function classify(incoming: EventDraft, existing: DaylineEvent[]): ClassifyResult {
   const inc = intervalOf(incoming);
@@ -75,8 +134,13 @@ export function classify(incoming: EventDraft, existing: DaylineEvent[]): Classi
   }
 
   const dayKey = dayKeyOf(inc.start);
-  const sameDay = existing.some((e) => dayKeyOf(intervalOf(e).start) === dayKey);
-  return { kind: sameDay ? "merged" : "created", conflicts: [] };
+  const sameDay = existing.filter((e) => dayKeyOf(intervalOf(e).start) === dayKey);
+  const similars = sameDay.filter((e) => isSimilarTitle(incoming.title, e.title));
+  if (similars.length > 0) {
+    return { kind: "similar", conflicts: similars };
+  }
+
+  return { kind: sameDay.length ? "merged" : "created", conflicts: [] };
 }
 
 export function kindLabel(kind: ClassifyKind): string {
@@ -87,6 +151,8 @@ export function kindLabel(kind: ClassifyKind): string {
       return "已并入当天";
     case "duplicate":
       return "已存在，跳过";
+    case "similar":
+      return "这天已有相似的事，需要你确认";
     case "conflict":
       return "时间冲突，需要你确认";
   }

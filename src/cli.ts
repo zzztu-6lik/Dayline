@@ -35,7 +35,7 @@ function projectSnippet(): string {
 - **先跑 \`dayline today\` 拿今天的日期**，不要自己推算
 - 写一条：\`dayline add --title "投递字节跳动" --date 2026-12-09 --start 15:00\`
   （没给时间就加 \`--all-day\`）
-- 返回里出现「时间冲突」时**必须停下来问用户**，再执行
+- 返回里出现「时间冲突」或「很像」时**必须停下来问用户**，再执行
   \`dayline resolve --id <短id> --choice keep_both|replace|discard\`
 - 一次只写一条，别一口气批量写完就说"都记好了"
 
