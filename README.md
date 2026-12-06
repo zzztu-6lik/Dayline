@@ -1,0 +1,188 @@
+<div align="center">
+
+# Dayline
+
+**把 AI 对话里的承诺，变成日历上真的会发生的事。**
+
+[![CI](https://github.com/zzztu-6lik/dayline/actions/workflows/ci.yml/badge.svg)](https://github.com/zzztu-6lik/dayline/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%E2%89%A522.5-black.svg)](https://nodejs.org)
+
+</div>
+
+![Dayline 主界面](docs/screenshot.png)
+
+## 它解决什么问题
+
+用 AI 找实习、做学习计划的时候，你会跟它聊出一堆这样的句子：
+
+> 「这周三下午三点前把字节投了」「周四复习操作系统第三章」「周五全天整理投递记录」
+
+然后这些事就留在对话记录里，再也没有然后了。
+
+Dayline 接住的正是这一段：**对话还在原来的地方，日程落到日历上**。它不跟你要一个新的输入习惯——你还是一样跟 AI 聊天，它负责把聊天里那些带时间的承诺挑出来、写进日历、到点提醒你。
+
+## 一条规则，两个入口
+
+整个产品只有一条核心规则，写在 [`src/shared/conflict.ts`](src/shared/conflict.ts) 里，网页、HTTP API、MCP 三处共用同一份判定，不会出现「AI 那边判一套、界面里判另一套」：
+
+| 情况 | 结果 | 行为 |
+| --- | --- | --- |
+| 时间区间不重叠 | `created` | 直接写入 |
+| 同一天、时间不冲突 | `merged` | 直接并入当天，不打扰你 |
+| 标题和时间完全相同 | `duplicate` | 跳过，不重复写 |
+| **时间区间有重叠** | `conflict` | **不写入**，进待定区，先问你 |
+| 两个全天事件 | `merged` | 全天表示「这天的待办」，可以并存 |
+
+「问」发生在两个地方，共用同一张待定表：
+
+- **在 AI 的聊天窗口里**：`dayline_add_event` 返回冲突详情，宿主模型会把这段问出来，你答完它调 `dayline_resolve_conflict`；
+- **在网页里**：页头出现「待定 N」徽标，点开就是三条路——两个都留 / 替换原来的 / 不要这条。
+
+![冲突待定区](docs/pending.png)
+
+## 快速开始
+
+```bash
+npm install
+npm run seed     # 可选：写入 6 条示例数据，看效果用
+npm run dev
+```
+
+打开 <http://localhost:5178>。
+
+- 需要 **Node ≥ 22.5**（用了内置 `node:sqlite`），推荐 24。
+- 不需要数据库服务、不需要 Docker、**没有任何原生模块编译**——`npm install` 不会要你装 Visual Studio。
+
+生产模式：
+
+```bash
+npm run build
+npm start
+```
+
+## 接进你的 AI
+
+### 路径一：MCP 客户端（Claude Desktop / Cursor / Cherry Studio / Windsurf）
+
+配置里加一段，路径改成你 clone 下来的位置（网页里点「接入 AI」会给你填好绝对路径的版本）：
+
+```json
+{
+  "mcpServers": {
+    "dayline": {
+      "command": "node",
+      "args": ["/absolute/path/to/dayline/src/mcp/stdio.ts"],
+      "env": { "DAYLINE_DB": "/absolute/path/to/dayline/data/dayline.db" }
+    }
+  }
+}
+```
+
+重启客户端，然后就可以直接说：
+
+> 「帮我把这周三下午三点投字节跳动记到日历上」
+
+它会去查今天几号、算出周三、发现 15:00 已经有面试，然后把冲突摆给你选。
+
+五个工具：`dayline_today`（今天几号 + 今天安排，给模型算相对日期的锚点）、`dayline_list_events`、`dayline_add_event`、`dayline_pending_conflicts`、`dayline_resolve_conflict`。
+
+### 路径二：对话导入（任何 AI，零配置）
+
+豆包、Kimi、ChatGPT 网页版、你本地存的聊天记录 `.md`，都能用：
+
+1. 页头点「导入对话」；
+2. 粘贴内容，或者选一个对话文件；
+3. 勾选要写入的条目 → 写入。
+
+带 `.env` 里配了模型，就走模型抽取（理解「下周三下午三点左右」这种）；没配则走本地规则解析（只认显式写法：`3月5日 15:00`、`下周三 下午三点`、`周五全天`）。两条路写进去的事件走的是同一套冲突判定。
+
+## 冲突协议长什么样
+
+MCP 客户端调用 `dayline_add_event`，撞车时不会静默写入，而是返回一段可以直接念给用户听的话：
+
+```text
+⚠️ 时间冲突，这条还没有写入日历。
+想加入的事件：2026-12-06 15:30–16:30「投递拼多多 · 后端实习」
+已占用：
+- 2026-12-06 15:00–16:00「投递字节跳动 · 后端实习」
+
+请先问用户想怎么办，然后用 pending_id="9957f463-…" 调用
+dayline_resolve_conflict。可选 choice：keep_both / replace / discard。
+```
+
+选择之后才会真正落库，并且整批写入都带 `batchId`，可以一键撤销（`POST /api/batches/:id/undo`）。
+
+## 配置
+
+复制 `.env.example` 为 `.env`，启动脚本会自动加载。
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `PORT` | `5178` | 服务端口 |
+| `DAYLINE_DB` | `./data/dayline.db` | SQLite 文件位置（WAL 模式，网页和 MCP 两个进程可同时读写） |
+| `DAYLINE_LLM_BASE_URL` | `https://api.deepseek.com/v1` | 任何 OpenAI 兼容端点 |
+| `DAYLINE_LLM_API_KEY` | 空 | 留空 = 不联网，只用规则解析 |
+| `DAYLINE_LLM_MODEL` | `deepseek-chat` | 模型名 |
+
+时区跟随运行机器的系统时区。
+
+## HTTP API
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/health` | 健康检查，顺便返回今天日期 |
+| `GET` | `/api/events?from&to` | 按区间读事件（毫秒时间戳） |
+| `POST` | `/api/events` | 新增，返回 `created / merged / duplicate / conflict` |
+| `PATCH` | `/api/events/:id` | 改标题、时间、备注、完成状态 |
+| `DELETE` | `/api/events/:id` | 删除 |
+| `GET` | `/api/pending` | 待定冲突列表 |
+| `POST` | `/api/pending/:id/resolve` | `{ choice: keep_both \| replace \| discard }` |
+| `POST` | `/api/import/parse` | 对话文本 → 候选事件（不落库） |
+| `POST` | `/api/import/commit` | 候选事件 → 入库 |
+| `GET` | `/api/batches` | 最近的写入批次 |
+| `POST` | `/api/batches/:id/undo` | 撤销一整批 |
+| `GET` | `/api/summary` | 今天 + 逾期 + 待定数量 |
+
+## 目录结构
+
+```text
+src/
+  shared/          前后端共用的纯逻辑（冲突引擎、日期工具、类型）
+  server/          Hono 单进程：/api + 静态资源 + MCP 工具实现
+  mcp/stdio.ts     MCP stdio 入口，给桌面客户端用
+  web/             React + Tailwind 的月视图界面
+tests/             只测冲突引擎——这是唯一不允许错的逻辑
+```
+
+## 测试
+
+```bash
+npm test          # 17 个用例，覆盖重复、合并、重叠、全天、相邻不算冲突等边界
+npm run typecheck
+```
+
+## 已知边界
+
+- **规则解析只认显式时间**：`3月5日 15:00`、`下周三 下午三点`、`周五全天`。想要理解「大概三点左右吧」，得配模型。
+- **全天事件不参与冲突判定**：全天表示「这天要做」，和任何定时事件都可以并存。
+- **单机单用户**：数据就在本地 SQLite 里，没有账号系统。
+- **时区**：跟随系统，没有做跨时区换算。
+
+## Roadmap
+
+- [ ] 浏览器插件（在网页版 AI 的回复下面加一个「存进日历」按钮）
+- [ ] 拖拽改时间、周视图
+- [ ] 定时提醒 / 每日早报（需要常驻进程或 PWA 通知）
+- [ ] MCP 的 HTTP transport（给不方便跑 stdio 的客户端）
+- [ ] 日历双向同步（Google / Outlook）
+
+## 隐私
+
+- 不配 `DAYLINE_LLM_API_KEY` 时，导入全程在本机完成，**不联网**。
+- 配了模型，对话文本会发给你自己配置的那个服务——里面可能有公司名和你的计划。介意的话就用规则模式。
+- 事件只存在 `data/dayline.db` 这一个文件里，删了就没了。
+
+## License
+
+[MIT](LICENSE)

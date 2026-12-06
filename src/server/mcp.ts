@@ -1,0 +1,237 @@
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { dayKeyOf, fmtTime, startOfDayMs } from "../shared/datetime.ts";
+import type { ConflictChoice, DaylineEvent } from "../shared/types.ts";
+import * as service from "./service.ts";
+import * as store from "./store.ts";
+
+type ToolResult = {
+  content: { type: "text"; text: string }[];
+  isError?: boolean;
+};
+
+const CHOICE_HINT =
+  "keep_both = 两个都留 / replace = 替换原来那条 / discard = 这条不要了";
+
+function text(body: string, isError = false): ToolResult {
+  return { content: [{ type: "text", text: body }], isError };
+}
+
+export function formatEvent(event: DaylineEvent): string {
+  const when = event.allDay
+    ? `${event.dayKey} 全天`
+    : `${event.dayKey} ${fmtTime(event.startMs)}–${fmtTime(event.endMs)}`;
+  return `${when}「${event.title}」`;
+}
+
+function parseDate(value: unknown): number | null {
+  if (typeof value !== "string") return null;
+  const m = value.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
+}
+
+function parseTime(value: unknown): { hour: number; minute: number } | null {
+  if (typeof value !== "string") return null;
+  const m = value.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
+  if (hour > 23 || minute > 59) return null;
+  return { hour, minute };
+}
+
+function atTime(dayMs: number, time: { hour: number; minute: number } | null): number {
+  if (!time) return startOfDayMs(dayMs);
+  const d = new Date(dayMs);
+  d.setHours(time.hour, time.minute, 0, 0);
+  return d.getTime();
+}
+
+export const TOOL_DEFINITIONS = [
+  {
+    name: "dayline_today",
+    description:
+      "查看今天是几号、时区是什么、今天已经排了哪些事。做任何日期推算之前先调用它，不要凭空猜今天的日期。",
+    inputSchema: { type: "object" as const, properties: {}, additionalProperties: false },
+  },
+  {
+    name: "dayline_list_events",
+    description: "列出某段时间内的日程。不传日期则默认今天起 7 天。",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        from: { type: "string", description: "起始日期 YYYY-MM-DD" },
+        to: { type: "string", description: "结束日期 YYYY-MM-DD（不含）" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "dayline_add_event",
+    description:
+      "把一件事写进日历。没有时间冲突会直接写入并返回结果；如果同一时间已有事件，不会写入，而是返回冲突详情，这时你必须先问用户怎么处理，再调用 dayline_resolve_conflict。",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        title: { type: "string", description: "简短的标题，动词开头，例如「投递字节跳动实习」" },
+        date: { type: "string", description: "日期 YYYY-MM-DD，不传则默认今天" },
+        start: { type: "string", description: "开始时间 HH:mm，不传表示全天事件" },
+        end: { type: "string", description: "结束时间 HH:mm，可省略（默认 1 小时）" },
+        all_day: { type: "boolean", description: "是否为全天事件" },
+        notes: { type: "string", description: "补充说明，可省略" },
+      },
+      required: ["title"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "dayline_pending_conflicts",
+    description: "查看所有还没处理的冲突待定项。",
+    inputSchema: { type: "object" as const, properties: {}, additionalProperties: false },
+  },
+  {
+    name: "dayline_resolve_conflict",
+    description: "处理一条冲突：两个都留、替换原事件、或者放弃这条。",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        pending_id: { type: "string", description: "冲突待定项的 id" },
+        choice: {
+          type: "string",
+          enum: ["keep_both", "replace", "discard"],
+          description: CHOICE_HINT,
+        },
+      },
+      required: ["pending_id", "choice"],
+      additionalProperties: false,
+    },
+  },
+];
+
+export async function runTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+  switch (name) {
+    case "dayline_today": {
+      const snap = service.todaySnapshot();
+      const lines = snap.events.length
+        ? snap.events.map((e) => `- ${formatEvent(e)}`).join("\n")
+        : "- 今天还没有任何安排";
+      const pending = store.listPending("open");
+      return text(
+        `今天是 ${snap.dayKey}（时区偏移 ${-new Date().getTimezoneOffset() / 60 >= 0 ? "+" : ""}${
+          -new Date().getTimezoneOffset() / 60
+        }）。\n今天的安排：\n${lines}${
+          pending.length ? `\n\n还有 ${pending.length} 条冲突等你决定。` : ""
+        }`,
+      );
+    }
+
+    case "dayline_list_events": {
+      const from = parseDate(args.from) ?? startOfDayMs(Date.now());
+      const to = parseDate(args.to) ?? from + 7 * 86_400_000;
+      if (to <= from) return text("to 必须晚于 from", true);
+      const events = service.rangeEvents(from, to);
+      if (events.length === 0) return text(`${dayKeyOf(from)} 到 ${dayKeyOf(to)} 之间没有安排。`);
+      return text([`${dayKeyOf(from)} 到 ${dayKeyOf(to)} 的安排：`, ...events.map((e) => `- ${formatEvent(e)}`)].join("\n"));
+    }
+
+    case "dayline_add_event": {
+      const title = typeof args.title === "string" ? args.title.trim() : "";
+      if (!title) return text("缺少 title", true);
+
+      const dayMs = parseDate(args.date) ?? startOfDayMs(Date.now());
+      const start = parseTime(args.start);
+      const end = parseTime(args.end);
+      const forcedAllDay = args.all_day === true;
+      const allDay = forcedAllDay || !start;
+
+      if (args.start && !start) return text("start 格式必须是 HH:mm，例如 15:00", true);
+      if (args.end && !end) return text("end 格式必须是 HH:mm，例如 16:00", true);
+
+      const startMs = allDay ? startOfDayMs(dayMs) : atTime(dayMs, start);
+      const endMs = !allDay && end ? atTime(dayMs, end) : null;
+      if (endMs !== null && endMs <= startMs) return text("end 必须晚于 start", true);
+
+      const outcome = service.addEvent(
+        {
+          title,
+          startMs,
+          endMs,
+          allDay,
+          notes: typeof args.notes === "string" ? args.notes : "",
+          source: "mcp",
+        },
+        { batchLabel: "AI 写入" },
+      );
+
+      if (outcome.kind === "duplicate") {
+        return text(`已存在完全相同的事件「${title}」，这次没有重复写入。`);
+      }
+
+      if (outcome.kind === "conflict") {
+        const list = outcome.conflicts.map((e) => `- ${formatEvent(e)}`).join("\n");
+        return text(
+          `⚠️ 时间冲突，这条还没有写入日历。\n想加入的事件：${allDay ? `${dayKeyOf(startMs)} 全天` : `${dayKeyOf(startMs)} ${fmtTime(startMs)}–${fmtTime(endMs ?? startMs + 3_600_000)}`}「${title}」\n已占用：\n${list}\n\n请先问用户想怎么办，然后用 pending_id="${outcome.pendingId}" 调用 dayline_resolve_conflict。可选 choice：${CHOICE_HINT}。`,
+        );
+      }
+
+      return text(
+        `✅ ${outcome.kind === "merged" ? "已并入当天" : "已写入日历"}：${formatEvent(outcome.event!)}`,
+      );
+    }
+
+    case "dayline_pending_conflicts": {
+      const pending = store.listPending("open");
+      if (pending.length === 0) return text("没有待处理的冲突。");
+      const lines = pending.map((p) => {
+        const when = p.incoming.allDay
+          ? `${dayKeyOf(p.incoming.startMs)} 全天`
+          : `${dayKeyOf(p.incoming.startMs)} ${fmtTime(p.incoming.startMs)}`;
+        const against = p.conflicts.map((e) => formatEvent(e)).join("；");
+        return `- ${p.id}：想加入 ${when}「${p.incoming.title}」，与 ${against} 冲突`;
+      });
+      return text(`待处理的冲突：\n${lines.join("\n")}`);
+    }
+
+    case "dayline_resolve_conflict": {
+      const pendingId = typeof args.pending_id === "string" ? args.pending_id : "";
+      const choice = args.choice as ConflictChoice;
+      if (!pendingId) return text("缺少 pending_id", true);
+      if (!["keep_both", "replace", "discard"].includes(choice)) {
+        return text(`choice 必须是 ${CHOICE_HINT}`, true);
+      }
+      const outcome = service.resolvePending(pendingId, choice);
+      if (!outcome.ok) return text("这条待定项不存在或已经处理过了", true);
+      if (outcome.action === "discarded") return text("已放弃这条，没有写入日历。");
+      if (outcome.action === "replaced") {
+        return text(
+          `✅ 已替换：删掉了 ${outcome.deleted.length} 条旧事件，写入 ${formatEvent(outcome.event!)}`,
+        );
+      }
+      return text(`✅ 两个都留，已写入 ${formatEvent(outcome.event!)}`);
+    }
+
+    default:
+      return text(`未知工具：${name}`, true);
+  }
+}
+
+export function createMcpServer(): Server {
+  const server = new Server(
+    { name: "dayline", version: "0.1.0" },
+    { capabilities: { tools: {} } },
+  );
+
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOL_DEFINITIONS }));
+
+  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const { name, arguments: args } = request.params;
+    try {
+      return await runTool(name, (args ?? {}) as Record<string, unknown>);
+    } catch (error) {
+      return text(`执行失败：${(error as Error).message}`, true);
+    }
+  });
+
+  return server;
+}

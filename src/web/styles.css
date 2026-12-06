@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans:
+    "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", ui-sans-serif, system-ui,
+    sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-stone-50 text-stone-900;
+  }
+  ::selection {
+    @apply bg-stone-900 text-white;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-stone-200 bg-white;
+  }
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply text-stone-600 hover:bg-stone-100 hover:text-stone-900;
+  }
+  .btn-dark {
+    @apply bg-stone-900 text-white shadow-sm hover:bg-stone-800;
+  }
+  .btn-outline {
+    @apply border border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50;
+  }
+  .btn-danger {
+    @apply text-red-600 hover:bg-red-50;
+  }
+  .input {
+    @apply w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-stone-400 focus:ring-2 focus:ring-stone-100;
+  }
+  .label {
+    @apply mb-1.5 block text-xs font-medium text-stone-500;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium;
+  }
+}
+
+@keyframes dayline-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-in {
+  animation: dayline-in 0.16s ease-out;
+}

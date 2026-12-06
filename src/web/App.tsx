@@ -1,0 +1,299 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DAY_MS, addMonths, dateLabel, dayKeyOf, monthLabel, monthMatrix, startOfDayMs } from "../shared/datetime.ts";
+import type { ConflictChoice, DaylineEvent, EventDraft, PendingItem } from "../shared/types.ts";
+import { api } from "./lib/api.ts";
+import { MonthGrid } from "./components/MonthGrid.tsx";
+import { DayPanel } from "./components/DayPanel.tsx";
+import { EventModal } from "./components/EventModal.tsx";
+import { ImportModal } from "./components/ImportModal.tsx";
+import { PendingModal } from "./components/PendingModal.tsx";
+import { McpModal } from "./components/McpModal.tsx";
+
+type ModalState =
+  | { kind: "event"; event?: DaylineEvent; dayMs?: number }
+  | { kind: "import" }
+  | { kind: "pending" }
+  | { kind: "mcp" }
+  | null;
+
+interface Toast {
+  id: number;
+  text: string;
+  tone: "ok" | "warn";
+}
+
+export default function App() {
+  const [cursor, setCursor] = useState(() => startOfDayMs(Date.now()));
+  const [selectedDay, setSelectedDay] = useState(() => startOfDayMs(Date.now()));
+  const [events, setEvents] = useState<DaylineEvent[]>([]);
+  const [overdue, setOverdue] = useState<DaylineEvent[]>([]);
+  const [pending, setPending] = useState<PendingItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [modal, setModal] = useState<ModalState>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const grid = useMemo(() => monthMatrix(cursor), [cursor]);
+  const from = grid[0];
+  const to = grid[grid.length - 1] + DAY_MS;
+
+  const notify = useCallback((text: string, tone: Toast["tone"] = "ok") => {
+    setToast({ id: Date.now(), text, tone });
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    try {
+      const [eventsRes, summaryRes, pendingRes] = await Promise.all([
+        api.events(from, to),
+        api.summary(),
+        api.pending(),
+      ]);
+      setEvents(eventsRes.events);
+      setOverdue(summaryRes.overdue);
+      setPending(pendingRes.pending);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [from, to]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const dayEvents = useMemo(
+    () => events.filter((event) => event.dayKey === dayKeyOf(selectedDay)),
+    [events, selectedDay],
+  );
+
+  const goToday = () => {
+    const today = startOfDayMs(Date.now());
+    setCursor(today);
+    setSelectedDay(today);
+  };
+
+  const selectDay = (dayMs: number) => {
+    setSelectedDay(dayMs);
+    if (new Date(dayMs).getMonth() !== new Date(cursor).getMonth()) {
+      setCursor(dayMs);
+    }
+  };
+
+  const submitEvent = async (draft: EventDraft, id?: string) => {
+    if (id) {
+      await api.update(id, draft);
+      notify("已保存");
+    } else {
+      const res = await api.create(draft);
+      if (res.kind === "conflict") {
+        notify(`「${draft.title}」和已有安排撞了，已放进待定`, "warn");
+      } else if (res.kind === "duplicate") {
+        notify("这条已经存在，跳过了", "warn");
+      } else {
+        notify(res.kind === "merged" ? "已并入当天" : "已加入日历");
+      }
+    }
+    setModal(null);
+    await refresh();
+  };
+
+  const deleteEvent = async (id: string) => {
+    await api.remove(id);
+    setModal(null);
+    notify("已删除");
+    await refresh();
+  };
+
+  const toggleEvent = async (event: DaylineEvent) => {
+    await api.update(event.id, { status: event.status === "done" ? "planned" : "done" });
+    await refresh();
+  };
+
+  const resolve = async (id: string, choice: ConflictChoice) => {
+    await api.resolve(id, choice);
+    notify(choice === "discard" ? "已丢弃" : "已处理");
+    await refresh();
+  };
+
+  const isEmpty = !loading && events.length === 0;
+
+  return (
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-20 border-b border-stone-200 bg-stone-50/85 backdrop-blur">
+        <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-5 py-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-stone-900 text-[13px] font-bold text-white">
+              D
+            </div>
+            <div>
+              <div className="text-[14px] font-semibold leading-tight tracking-tight">Dayline</div>
+              <div className="text-[10px] leading-tight text-stone-400">把对话变成日程</div>
+            </div>
+          </div>
+
+          <div className="ml-auto flex items-center gap-1.5">
+            {pending.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setModal({ kind: "pending" })}
+                className="chip border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                待定 {pending.length}
+              </button>
+            ) : null}
+            <button type="button" className="btn btn-ghost text-[13px]" onClick={() => setModal({ kind: "mcp" })}>
+              接入 AI
+            </button>
+            <button type="button" className="btn btn-dark text-[13px]" onClick={() => setModal({ kind: "import" })}>
+              导入对话
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-[1440px] px-5 py-5">
+        <div className="mb-4 flex items-end justify-between gap-4">
+          <div>
+            <h1 className="text-[22px] font-semibold tracking-tight text-stone-900">
+              {monthLabel(cursor)}
+            </h1>
+            <p className="mt-0.5 text-[11px] text-stone-400">
+              {dateLabel(Date.now())} · 本月 {events.length} 个事件
+              {overdue.length > 0 ? ` · ${overdue.length} 个逾期` : ""}
+            </p>
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="上个月"
+              className="btn btn-outline h-8 w-8 p-0 text-base leading-none"
+              onClick={() => setCursor(addMonths(cursor, -1))}
+            >
+              ‹
+            </button>
+            <button type="button" className="btn btn-outline h-8 px-3 text-xs" onClick={goToday}>
+              今天
+            </button>
+            <button
+              type="button"
+              aria-label="下个月"
+              className="btn btn-outline h-8 w-8 p-0 text-base leading-none"
+              onClick={() => setCursor(addMonths(cursor, 1))}
+            >
+              ›
+            </button>
+          </div>
+        </div>
+
+        {error ? (
+          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">
+            接口出错：{error}
+          </div>
+        ) : null}
+
+        {isEmpty ? (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-3">
+            <p className="text-[13px] text-stone-600">
+              日历还是空的。把和 AI 的对话粘进来，它会把「周三投简历」这类事挑出来。
+            </p>
+            <button
+              type="button"
+              className="btn btn-dark h-8 text-xs"
+              onClick={() => setModal({ kind: "import" })}
+            >
+              导入对话
+            </button>
+          </div>
+        ) : null}
+
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+          <div className="min-w-0 flex-1">
+            <MonthGrid
+              cursorMs={cursor}
+              selectedDayMs={selectedDay}
+              events={events}
+              onSelectDay={selectDay}
+              onAddEvent={(dayMs) => setModal({ kind: "event", dayMs })}
+              onOpenEvent={(event) => setModal({ kind: "event", event })}
+            />
+            <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-stone-400">
+              <span className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
+                求职
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                学习
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-stone-300" />
+                生活
+              </span>
+              <span className="ml-auto">同一时间已有安排时，Dayline 会先问你，不直接覆盖</span>
+            </p>
+          </div>
+
+          <div className="w-full lg:w-[336px] lg:shrink-0">
+            <DayPanel
+              dayMs={selectedDay}
+              events={dayEvents}
+              overdue={overdue}
+              onAdd={() => setModal({ kind: "event", dayMs: selectedDay })}
+              onOpen={(event) => setModal({ kind: "event", event })}
+              onToggle={(event) => void toggleEvent(event)}
+            />
+          </div>
+        </div>
+      </main>
+
+      {modal?.kind === "event" ? (
+        <EventModal
+          event={modal.event}
+          dayMs={modal.dayMs}
+          onClose={() => setModal(null)}
+          onSubmit={submitEvent}
+          onDelete={deleteEvent}
+        />
+      ) : null}
+
+      {modal?.kind === "import" ? (
+        <ImportModal
+          onClose={() => setModal(null)}
+          onDone={(message) => {
+            setModal(null);
+            notify(message);
+            void refresh();
+          }}
+        />
+      ) : null}
+
+      {modal?.kind === "pending" ? (
+        <PendingModal
+          pending={pending}
+          onClose={() => setModal(null)}
+          onResolve={resolve}
+        />
+      ) : null}
+
+      {modal?.kind === "mcp" ? <McpModal onClose={() => setModal(null)} /> : null}
+
+      {toast ? (
+        <div className="pointer-events-none fixed bottom-6 left-1/2 z-50 -translate-x-1/2">
+          <div
+            className={`animate-in rounded-xl px-3.5 py-2 text-[12px] font-medium shadow-lg ${
+              toast.tone === "warn" ? "bg-amber-600 text-white" : "bg-stone-900 text-white"
+            }`}
+          >
+            {toast.text}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

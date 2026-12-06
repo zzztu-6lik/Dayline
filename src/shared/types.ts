@@ -1,0 +1,66 @@
+/** 一条日程事件的持久化形态。时间一律用 epoch 毫秒存储，避免时区字符串比较的坑。 */
+export interface DaylineEvent {
+  id: string;
+  title: string;
+  startMs: number;
+  endMs: number;
+  allDay: boolean;
+  /** 本地时区的日期键 YYYY-MM-DD，用于按天分组和重复判断 */
+  dayKey: string;
+  notes: string;
+  status: EventStatus;
+  /** manual | mcp:claude | import:filename.md ... */
+  source: string;
+  sourceRef: string | null;
+  tags: string[];
+  /** 同一批 AI 写入共享一个 batchId，用于整批撤销 */
+  batchId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type EventStatus = "planned" | "done" | "skipped";
+
+/** 待写入的事件（还没有 id）。 */
+export interface EventDraft {
+  title: string;
+  startMs: number;
+  endMs?: number | null;
+  allDay?: boolean;
+  notes?: string;
+  tags?: string[];
+  source?: string;
+  sourceRef?: string | null;
+}
+
+export type ClassifyKind = "created" | "merged" | "duplicate" | "conflict";
+
+export type ConflictChoice = "keep_both" | "replace" | "discard";
+
+export interface PendingItem {
+  id: string;
+  createdAt: string;
+  status: "open" | "resolved" | "discarded";
+  incoming: EventDraft;
+  /** 与 incoming 时间重叠的既有事件快照 */
+  conflicts: DaylineEvent[];
+  source: string;
+}
+
+/** 导入流程里的一条候选事件（尚未落库）。 */
+export interface Candidate {
+  title: string;
+  startMs: number;
+  endMs: number | null;
+  allDay: boolean;
+  notes: string;
+  /** 0~1，规则解析按格式明确程度给分，LLM 解析固定 0.9 */
+  confidence: number;
+  /** 原文里对应的那一行，方便用户核对 */
+  evidence: string;
+}
+
+export interface ClassifyResult {
+  kind: ClassifyKind;
+  conflicts: DaylineEvent[];
+}

@@ -1,0 +1,5 @@
+# 统一用 LF，Windows 上也不会把 CRLF 提交进来
+* text=auto eol=lf
+
+*.png binary
+*.db binary

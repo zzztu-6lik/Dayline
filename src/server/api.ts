@@ -1,0 +1,188 @@
+import { Hono } from "hono";
+import path from "node:path";
+import { DAY_MS, addDays, dayKeyOf, startOfDayMs } from "../shared/datetime.ts";
+import type { Candidate, ConflictChoice, EventDraft, EventStatus } from "../shared/types.ts";
+import { extractCandidates } from "./extract.ts";
+import * as service from "./service.ts";
+import * as store from "./store.ts";
+
+export function toMs(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const trimmed = value.trim();
+    // 纯数字按 epoch 毫秒理解，避免 from=0 这类调用被 Date.parse 拒掉
+    if (/^\d{10,}$/.test(trimmed)) return Number(trimmed);
+    const t = Date.parse(trimmed);
+    return Number.isNaN(t) ? null : t;
+  }
+  return null;
+}
+
+function badRequest(message: string) {
+  return { ok: false as const, error: message };
+}
+
+const STATUSES: EventStatus[] = ["planned", "done", "skipped"];
+const CHOICES: ConflictChoice[] = ["keep_both", "replace", "discard"];
+
+export function createApi() {
+  const app = new Hono();
+
+  app.get("/api/health", (c) =>
+    c.json({
+      ok: true,
+      name: "dayline",
+      today: dayKeyOf(Date.now()),
+      llm: Boolean(process.env.DAYLINE_LLM_API_KEY),
+    }),
+  );
+
+  app.get("/api/events", (c) => {
+    const fromParam = c.req.query("from");
+    const toParam = c.req.query("to");
+    const from = fromParam ? toMs(fromParam) : startOfDayMs(Date.now()) - 7 * DAY_MS;
+    const to = toParam ? toMs(toParam) : addDays(startOfDayMs(Date.now()), 30);
+    if (from === null || to === null) return c.json(badRequest("from/to 不是合法时间"), 400);
+    return c.json({ ok: true, events: service.rangeEvents(from, to) });
+  });
+
+  app.post("/api/events", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body) return c.json(badRequest("请求体不是合法 JSON"), 400);
+
+    const startMs = toMs(body.startMs ?? body.start);
+    if (startMs === null) return c.json(badRequest("缺少 startMs"), 400);
+    const title = typeof body.title === "string" ? body.title : "";
+
+    const draft: EventDraft = {
+      title,
+      startMs,
+      endMs: toMs(body.endMs ?? body.end),
+      allDay: Boolean(body.allDay),
+      notes: typeof body.notes === "string" ? body.notes : "",
+      tags: Array.isArray(body.tags) ? (body.tags as string[]) : [],
+      source: typeof body.source === "string" ? body.source : "manual",
+      sourceRef: typeof body.sourceRef === "string" ? body.sourceRef : null,
+    };
+
+    try {
+      const outcome = service.addEvent(draft, { batchLabel: "手动新增" });
+      return c.json({ ok: true, ...outcome });
+    } catch (error) {
+      return c.json(badRequest((error as Error).message), 400);
+    }
+  });
+
+  app.patch("/api/events/:id", async (c) => {
+    const id = c.req.param("id");
+    const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body) return c.json(badRequest("请求体不是合法 JSON"), 400);
+
+    const patch: store.EventPatch = {};
+    if (typeof body.title === "string") patch.title = body.title;
+    if (body.startMs !== undefined || body.start !== undefined) {
+      const ms = toMs(body.startMs ?? body.start);
+      if (ms === null) return c.json(badRequest("startMs 不合法"), 400);
+      patch.startMs = ms;
+    }
+    if (body.endMs !== undefined || body.end !== undefined) {
+      const ms = toMs(body.endMs ?? body.end);
+      if (ms !== null) patch.endMs = ms;
+    }
+    if (body.allDay !== undefined) patch.allDay = Boolean(body.allDay);
+    if (typeof body.notes === "string") patch.notes = body.notes;
+    if (Array.isArray(body.tags)) patch.tags = body.tags as string[];
+    if (typeof body.status === "string" && STATUSES.includes(body.status as EventStatus)) {
+      patch.status = body.status as EventStatus;
+    }
+
+    const updated = store.updateEvent(id, patch);
+    if (!updated) return c.json(badRequest("事件不存在"), 404);
+    return c.json({ ok: true, event: updated });
+  });
+
+  app.delete("/api/events/:id", (c) => {
+    const ok = store.deleteEvent(c.req.param("id"));
+    return c.json(ok ? { ok: true } : badRequest("事件不存在"), ok ? 200 : 404);
+  });
+
+  app.get("/api/pending", (c) => {
+    return c.json({ ok: true, pending: store.listPending("open") });
+  });
+
+  app.post("/api/pending/:id/resolve", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { choice?: string } | null;
+    const choice = body?.choice as ConflictChoice | undefined;
+    if (!choice || !CHOICES.includes(choice)) {
+      return c.json(badRequest("choice 必须是 keep_both / replace / discard"), 400);
+    }
+    const outcome = service.resolvePending(c.req.param("id"), choice);
+    if (!outcome.ok) return c.json(badRequest("这条待定项已经处理过了"), 409);
+    return c.json({ ...outcome, ok: true });
+  });
+
+  app.post("/api/import/parse", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { text?: string; fileName?: string } | null;
+    if (!body || typeof body.text !== "string") return c.json(badRequest("缺少 text"), 400);
+    const result = await extractCandidates(body.text);
+    return c.json({ ok: true, ...result });
+  });
+
+  app.post("/api/import/commit", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as {
+      candidates?: Candidate[];
+      sourceRef?: string;
+    } | null;
+    if (!body || !Array.isArray(body.candidates) || body.candidates.length === 0) {
+      return c.json(badRequest("没有要写入的候选事件"), 400);
+    }
+    const outcomes = service.importCandidates(body.candidates, {
+      label: body.sourceRef ? `导入 ${body.sourceRef}` : "导入对话",
+      source: body.sourceRef ? `import:${body.sourceRef}` : "import",
+      sourceRef: body.sourceRef ?? null,
+    });
+    return c.json({
+      ok: true,
+      batchId: outcomes[0]?.batchId ?? null,
+      outcomes,
+    });
+  });
+
+  app.get("/api/batches", (c) => c.json({ ok: true, batches: store.listRecentBatches(20) }));
+
+  app.post("/api/batches/:id/undo", (c) => {
+    const outcome = service.undoBatch(c.req.param("id"));
+    return c.json(outcome, outcome.ok ? 200 : 409);
+  });
+
+  app.get("/api/summary", (c) => {
+    const snapshot = service.todaySnapshot();
+    return c.json({
+      ok: true,
+      ...snapshot,
+      overdue: service.overdueEvents().slice(0, 20),
+      pendingCount: store.listPending("open").length,
+    });
+  });
+
+  app.get("/api/mcp-config", (c) => {
+    // Dayline 跑在项目根目录，MCP 入口就在 src/mcp/stdio.ts；Node 24 能直接跑 .ts，
+    // 不需要 tsx 之类的转译器，所以 command 就是 node。
+    const entry = process.cwd();
+    const entryScript = path.join(entry, "src", "mcp", "stdio.ts");
+    return c.json({
+      ok: true,
+      stdioCommand: `node "${entryScript}"`,
+      json: {
+        mcpServers: {
+          dayline: {
+            command: "node",
+            args: [entryScript],
+          },
+        },
+      },
+    });
+  });
+
+  return app;
+}

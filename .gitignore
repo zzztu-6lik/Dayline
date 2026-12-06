@@ -1,0 +1,14 @@
+node_modules/
+dist/
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.local
+.DS_Store
+npm-debug.log*
+*.tsbuildinfo
+.tmp/
+.idea/
+schema_assistant-acl-report/

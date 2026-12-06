@@ -1,0 +1,314 @@
+import { useRef, useState } from "react";
+import type { Candidate } from "../../shared/types.ts";
+import { dateLabel, dayKeyOf, fmtTime } from "../../shared/datetime.ts";
+import { api, type CommitResponse } from "../lib/api.ts";
+import { Modal } from "./Modal.tsx";
+
+interface Props {
+  onClose: () => void;
+  onDone: (message: string) => void;
+}
+
+type Step = "input" | "review" | "result";
+
+const SAMPLE = `我：帮我看看这周该做什么
+AI：建议你这周三下午三点前把字节跳动的后端实习投掉，简历突出 Go 项目。
+     周四 10:00 复习一下操作系统的进程调度那一章。
+     周五全天整理一下这周的投递记录，顺便更新表格。`;
+
+export function ImportModal({ onClose, onDone }: Props) {
+  const [step, setStep] = useState<Step>("input");
+  const [text, setText] = useState("");
+  const [sourceRef, setSourceRef] = useState("");
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [checked, setChecked] = useState<boolean[]>([]);
+  const [engine, setEngine] = useState<"llm" | "rule">("rule");
+  const [warning, setWarning] = useState<string | undefined>();
+  const [result, setResult] = useState<CommitResponse | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const parse = async () => {
+    if (!text.trim()) {
+      setError("先把对话内容粘进来，或者选一个对话文件");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.parseTranscript(text);
+      setCandidates(res.candidates);
+      setChecked(res.candidates.map(() => true));
+      setEngine(res.engine);
+      setWarning(res.warning);
+      setStep("review");
+      if (res.candidates.length === 0) {
+        setError("没抽到带日期的事件。试试把「周三下午三点」这类时间写清楚一点。");
+      }
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const commit = async () => {
+    const picked = candidates.filter((_, index) => checked[index]);
+    if (picked.length === 0) {
+      setError("至少选一条");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.commitImport(picked, sourceRef.trim() || undefined);
+      setResult(res);
+      setStep("result");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    const content = await file.text();
+    setText(content);
+    if (!sourceRef) setSourceRef(file.name);
+  };
+
+  const counts = result
+    ? result.outcomes.reduce(
+        (acc, item) => {
+          acc[item.kind] = (acc[item.kind] ?? 0) + 1;
+          return acc;
+        },
+        {} as Record<string, number>,
+      )
+    : {};
+
+  const pickedCount = checked.filter(Boolean).length;
+
+  return (
+    <Modal
+      title="从对话导入"
+      subtitle={
+        step === "input"
+          ? "粘贴任意 AI 的对话记录，Dayline 会把里面带时间的事挑出来"
+          : step === "review"
+            ? `共抽出 ${candidates.length} 条，确认后再写入日历`
+            : "写入完成"
+      }
+      onClose={onClose}
+      wide
+      footer={
+        step === "input" ? (
+          <>
+            <span className="text-[11px] text-stone-400">
+              {engine === "llm" ? "模型解析已启用" : "当前为规则解析，可在 .env 里配模型"}
+            </span>
+            <div className="flex gap-2">
+              <button type="button" className="btn btn-ghost" onClick={onClose}>
+                取消
+              </button>
+              <button type="button" className="btn btn-dark" onClick={parse} disabled={busy}>
+                {busy ? "解析中…" : "解析"}
+              </button>
+            </div>
+          </>
+        ) : step === "review" ? (
+          <>
+            <button
+              type="button"
+              className="btn btn-ghost px-2 text-xs"
+              onClick={() => {
+                setStep("input");
+                setError(null);
+              }}
+            >
+              ← 重新粘贴
+            </button>
+            <div className="flex gap-2">
+              <span className="self-center text-[11px] text-stone-400">已选 {pickedCount} 条</span>
+              <button type="button" className="btn btn-dark" onClick={commit} disabled={busy}>
+                {busy ? "写入中…" : `写入 ${pickedCount} 条`}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <span className="text-[11px] text-stone-400">
+              {(counts.conflict ?? 0) > 0
+                ? "冲突的几条已经放进「待定」，去页头处理后才会落库"
+                : "全部处理完毕"}
+            </span>
+            <button type="button" className="btn btn-dark" onClick={() => onDone("导入完成")}>
+              完成
+            </button>
+          </>
+        )
+      }
+    >
+      {step === "input" ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-outline h-8 text-xs"
+              onClick={() => fileRef.current?.click()}
+            >
+              选择对话文件
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".md,.txt,.json,.log"
+              className="hidden"
+              onChange={(e) => void onFile(e.target.files?.[0])}
+            />
+            <input
+              className="input h-8 w-56 text-xs"
+              placeholder="来源，如 字节跳动.md"
+              value={sourceRef}
+              onChange={(e) => setSourceRef(e.target.value)}
+            />
+            <button
+              type="button"
+              className="btn btn-ghost h-8 text-xs"
+              onClick={() => setText(SAMPLE)}
+            >
+              填入示例
+            </button>
+          </div>
+
+          <textarea
+            autoFocus
+            className="input min-h-[240px] resize-none font-mono text-[12px] leading-6"
+            placeholder={"把和 AI 的对话粘进来…\n\n支持：3月5日 15:00、下周三 下午三点、2026-12-09 10:00\n也认「周五全天」这种没有具体时刻的写法"}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+
+          {warning ? (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">{warning}</p>
+          ) : null}
+          {error ? (
+            <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {step === "review" ? (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-stone-500">
+              <input
+                type="checkbox"
+                className="h-3.5 w-3.5 rounded border-stone-300"
+                checked={pickedCount === candidates.length && candidates.length > 0}
+                onChange={(e) => setChecked(candidates.map(() => e.target.checked))}
+              />
+              全选
+            </label>
+            <span className="text-[11px] text-stone-400">
+              {engine === "rule" ? "规则解析：只认显式日期" : "模型解析"}
+            </span>
+          </div>
+
+          <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200">
+            {candidates.map((candidate, index) => (
+              <li key={`${candidate.title}-${candidate.startMs}-${index}`} className="flex gap-3 px-3 py-2.5">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-3.5 w-3.5 shrink-0 rounded border-stone-300"
+                  checked={checked[index] ?? false}
+                  onChange={(e) => {
+                    const next = [...checked];
+                    next[index] = e.target.checked;
+                    setChecked(next);
+                  }}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline gap-2">
+                    <span className="truncate text-[13px] font-medium text-stone-800">
+                      {candidate.title}
+                    </span>
+                    <span className="shrink-0 rounded-md bg-stone-100 px-1.5 py-0.5 text-[10px] tabular-nums text-stone-500">
+                      {candidate.allDay
+                        ? `${dayKeyOf(candidate.startMs)} 全天`
+                        : `${dateLabel(candidate.startMs)} ${fmtTime(candidate.startMs)}`}
+                    </span>
+                  </div>
+                  {candidate.evidence ? (
+                    <p className="mt-1 line-clamp-1 text-[11px] text-stone-400">{candidate.evidence}</p>
+                  ) : null}
+                </div>
+                <span className="mt-1 shrink-0 text-[10px] tabular-nums text-stone-300">
+                  {Math.round(candidate.confidence * 100)}%
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          {error ? (
+            <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {step === "result" ? (
+        <div className="space-y-3">
+          <div className="grid grid-cols-4 gap-2">
+            {[
+              { key: "created", label: "新建", tone: "text-emerald-600" },
+              { key: "merged", label: "并入当天", tone: "text-stone-700" },
+              { key: "duplicate", label: "已存在", tone: "text-stone-400" },
+              { key: "conflict", label: "待确认", tone: "text-amber-600" },
+            ].map((item) => (
+              <div key={item.key} className="rounded-xl bg-stone-50 px-3 py-2 text-center">
+                <div className={`text-lg font-semibold tabular-nums ${item.tone}`}>
+                  {counts[item.key] ?? 0}
+                </div>
+                <div className="text-[11px] text-stone-400">{item.label}</div>
+              </div>
+            ))}
+          </div>
+
+          {(counts.conflict ?? 0) > 0 ? (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+              有 {counts.conflict} 条和已有安排撞了时间，已经放进待定区。关掉这个窗口后点页头的「待定」处理。
+            </p>
+          ) : null}
+
+          <ul className="max-h-64 space-y-1 overflow-y-auto">
+            {result?.outcomes.map((outcome, index) => (
+              <li
+                key={`${outcome.candidate.title}-${index}`}
+                className="flex items-center gap-2 rounded-lg px-2 py-1 text-[12px]"
+              >
+                <span className="text-stone-400">
+                  {outcome.kind === "conflict" ? "⚠" : outcome.kind === "duplicate" ? "=" : "✓"}
+                </span>
+                <span className="truncate text-stone-700">{outcome.candidate.title}</span>
+                <span className="ml-auto shrink-0 text-[10px] text-stone-400">
+                  {outcome.kind === "created"
+                    ? "已加"
+                    : outcome.kind === "merged"
+                      ? "并入"
+                      : outcome.kind === "duplicate"
+                        ? "跳过"
+                        : "待确认"}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-[11px] text-stone-400">
+            整批写入都可以在「撤销」里回滚（同一 batchId）。
+          </p>
+        </div>
+      ) : null}
+    </Modal>
+  );
+}
