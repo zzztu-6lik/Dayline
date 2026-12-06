@@ -19,6 +19,8 @@ export interface Settings {
   llmModel: string;
   /** 密钥存在库里（明文，仅本机），接口层不会把它回传给前端 */
   llmApiKey: string;
+  /** 局域网访问码：只有非本机请求需要它 */
+  lanPin: string;
 }
 
 interface SettingRow {
@@ -47,6 +49,7 @@ export function getSettings(): Settings {
     llmBaseUrl: pick("llmBaseUrl", (process.env.DAYLINE_LLM_BASE_URL ?? "https://api.deepseek.com/v1").trim()),
     llmModel: pick("llmModel", (process.env.DAYLINE_LLM_MODEL ?? "deepseek-chat").trim()),
     llmApiKey: pick("llmApiKey", (process.env.DAYLINE_LLM_API_KEY ?? "").trim()),
+    lanPin: pick("lanPin", ""),
   };
 }
 

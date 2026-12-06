@@ -1,4 +1,4 @@
-import type {
+﻿import type {
   Candidate,
   ClassifyKind,
   ConflictChoice,
@@ -8,11 +8,39 @@ import type {
 } from "../../shared/types.ts";
 import type { RepeatRule } from "../../shared/recurrence.ts";
 
+const PIN_KEY = "dayline.pin";
+
+export function getPin(): string {
+  try {
+    return localStorage.getItem(PIN_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function setPin(pin: string): void {
+  try {
+    localStorage.setItem(PIN_KEY, pin);
+  } catch {
+    /* 隐身模式下存不了，就每次输一遍 */
+  }
+}
+
+/** 手机访问时服务端要访问码；本机请求带了也无所谓 */
+export function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const pin = getPin();
+  return pin ? { ...extra, "x-dayline-pin": pin } : extra;
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
-    headers: { "content-type": "application/json" },
+    headers: authHeaders({ "content-type": "application/json" }),
     ...init,
   });
+  if (res.status === 401) {
+    window.dispatchEvent(new CustomEvent("dayline:pin-required"));
+    throw new Error("需要访问码");
+  }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok || data.ok === false) {
     throw new Error(typeof data.error === "string" ? data.error : `请求失败（${res.status}）`);
@@ -174,7 +202,7 @@ export const api = {
 
   // 测试发送失败时要拿到服务端给的原因，所以这里不走 request() 的抛错逻辑
   testPush: async (): Promise<{ ok: boolean; sent: boolean; reason: string; kind?: string }> => {
-    const res = await fetch("/api/push/test", { method: "POST" });
+    const res = await fetch("/api/push/test", { method: "POST", headers: authHeaders() });
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     return {
       ok: Boolean(data.ok),
@@ -191,7 +219,7 @@ export const api = {
     error?: string;
     models?: string[];
   }> => {
-    const res = await fetch("/api/llm/test", { method: "POST" });
+    const res = await fetch("/api/llm/test", { method: "POST", headers: authHeaders() });
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     return {
       ok: Boolean(data.ok),

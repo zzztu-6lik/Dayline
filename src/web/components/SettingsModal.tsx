@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { detectKind, isAcceptablePushInput, type PushKind } from "../../shared/push.ts";
-import { api, type Settings } from "../lib/api";
+import { api, authHeaders, type Settings } from "../lib/api";
 import { Modal } from "./Modal";
 
 const KIND_LABEL: Record<PushKind, string> = {
@@ -40,13 +40,16 @@ export function SettingsModal({ onClose, onSaved }: Props) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [models, setModels] = useState<string[]>([]);
+  const [lan, setLan] = useState<{ enabled: boolean; address: string | null; port: number; pin: string } | null>(
+    null,
+  );
   const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
   const backupInput = useRef<HTMLInputElement>(null);
 
   const exportBackup = async () => {
     try {
-      const res = await fetch("/api/export");
+      const res = await fetch("/api/export", { headers: authHeaders() });
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -86,6 +89,10 @@ export function SettingsModal({ onClose, onSaved }: Props) {
       .settings()
       .then((res) => setSettings(res.settings))
       .catch((error: Error) => setMessage({ tone: "err", text: error.message }));
+    void fetch("/api/lan", { headers: authHeaders() })
+      .then((res) => res.json())
+      .then((data) => setLan(data))
+      .catch(() => setLan(null));
   }, []);
 
   const patch = (next: Partial<Settings>) => {
@@ -414,6 +421,38 @@ export function SettingsModal({ onClose, onSaved }: Props) {
             <p className="mt-2 text-[11px] text-stone-400">
               推送地址和模型密钥**不**写进备份文件（它们是凭证），恢复后要重新填一次。
             </p>
+          </section>
+
+          <section className="rounded-xl border border-stone-200 p-3">
+            <div className="flex items-center justify-between">
+              <p className="text-[13px] font-medium text-stone-800">手机访问</p>
+              <span
+                className={`chip ${
+                  lan?.enabled ? "bg-emerald-50 text-emerald-700" : "bg-stone-100 text-stone-500"
+                }`}
+              >
+                {lan?.enabled ? "已开启" : "未开启"}
+              </span>
+            </div>
+            {lan?.enabled ? (
+              <div className="mt-2 space-y-1">
+                <p className="font-mono text-[12px] text-stone-700">
+                  http://{lan.address ?? "（没找到局域网 IP）"}:{lan.port}
+                </p>
+                <p className="text-[11px] text-stone-500">
+                  访问码 <span className="font-mono text-[13px] tracking-widest text-stone-900">{lan.pin}</span>
+                </p>
+                <p className="text-[11px] text-stone-400">
+                  手机和电脑连同一个 Wi-Fi。第一次打开会要这个码，输一次就记住了。
+                </p>
+              </div>
+            ) : (
+              <p className="mt-1 text-[11px] leading-5 text-stone-400">
+                默认只允许本机访问。想让手机打开，在 <code className="rounded bg-stone-100 px-1">.env</code> 里加{' '}
+                <code className="rounded bg-stone-100 px-1">DAYLINE_LAN=1</code> 后重启；会自动生成一个访问码，
+                没有码的人连不上你的日历。
+              </p>
+            )}
           </section>
 
           {message ? (

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DAY_MS, addMonths, dateLabel, dayKeyOf, monthLabel, monthMatrix, startOfDayMs } from "../shared/datetime.ts";
 import type { ConflictChoice, DaylineEvent, EventDraft, PendingItem } from "../shared/types.ts";
 import type { RepeatRule } from "../shared/recurrence.ts";
-import { api } from "./lib/api.ts";
+import { api, setPin } from "./lib/api.ts";
 import { MonthGrid } from "./components/MonthGrid.tsx";
 import { DayPanel } from "./components/DayPanel.tsx";
 import { EventModal } from "./components/EventModal.tsx";
@@ -39,7 +39,16 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [modal, setModal] = useState<ModalState>(null);
   const [toast, setToast] = useState<Toast | null>(null);
+  const [pinNeeded, setPinNeeded] = useState(false);
+  const [pinDraft, setPinDraft] = useState("");
   const toastTimer = useRef<number | null>(null);
+
+  // 手机上打开时服务端会 401，这里接住并弹访问码
+  useEffect(() => {
+    const onRequired = () => setPinNeeded(true);
+    window.addEventListener("dayline:pin-required", onRequired);
+    return () => window.removeEventListener("dayline:pin-required", onRequired);
+  }, []);
 
   const grid = useMemo(() => monthMatrix(cursor), [cursor]);
   const from = grid[0];
@@ -156,6 +165,49 @@ export default function App() {
 
   const isEmpty = !loading && events.length === 0;
 
+  if (pinNeeded) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-stone-50 px-6">
+        <div className="w-full max-w-xs">
+          <div className="mb-5 flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-stone-900 text-[13px] font-bold text-white">
+              D
+            </div>
+            <div>
+              <div className="text-[14px] font-semibold tracking-tight">Dayline</div>
+              <div className="text-[10px] text-stone-400">需要访问码</div>
+            </div>
+          </div>
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!pinDraft.trim()) return;
+              setPin(pinDraft.trim());
+              window.location.reload();
+            }}
+          >
+            <input
+              autoFocus
+              inputMode="numeric"
+              className="input text-center text-[18px] tracking-[0.4em] tabular-nums"
+              placeholder="000000"
+              maxLength={6}
+              value={pinDraft}
+              onChange={(event) => setPinDraft(event.target.value.replace(/\D/g, ""))}
+            />
+            <button type="submit" className="btn btn-dark w-full">
+              进入
+            </button>
+          </form>
+          <p className="mt-3 text-[11px] leading-5 text-stone-400">
+            访问码在电脑端：启动 Dayline 的窗口里，或者「设置 → 手机访问」。
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-20 border-b border-stone-200 bg-stone-50/85 backdrop-blur">
@@ -261,7 +313,7 @@ export default function App() {
         ) : null}
 
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-          <div className="min-w-0 flex-1 pr-8">
+          <div className="order-2 min-w-0 flex-1 pr-8 lg:order-1">
             <MonthGrid
               cursorMs={cursor}
               selectedDayMs={selectedDay}
@@ -288,7 +340,7 @@ export default function App() {
             </p>
           </div>
 
-          <div className="w-full lg:w-[336px] lg:shrink-0">
+          <div className="order-1 w-full lg:order-2 lg:w-[336px] lg:shrink-0">
             <DayPanel
               dayMs={selectedDay}
               events={dayEvents}

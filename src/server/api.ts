@@ -4,6 +4,7 @@ import { DAY_MS, addDays, dayKeyOf, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate, ConflictChoice, EventDraft, EventStatus } from "../shared/types.ts";
 import { extractCandidates } from "./extract.ts";
 import { llmConfig, llmReady, testLlm } from "./llm.ts";
+import { lanAddress, lanEnabled } from "./net.ts";
 import * as notes from "./notes.ts";
 import { detectKind, normalizePushUrl } from "./push.ts";
 import { runDigest } from "./scheduler.ts";
@@ -299,9 +300,20 @@ export function createApi() {
 
   /** 密钥只进不出：回给前端的是「有没有配」，不是密钥本身 */
   const publicSettings = (settings: Settings) => {
-    const { llmApiKey, ...rest } = settings;
+    const { llmApiKey, lanPin, ...rest } = settings;
     return { ...rest, llmApiKeySet: Boolean(llmApiKey) };
   };
+
+  app.get("/api/lan", (c) => {
+    const enabled = lanEnabled();
+    return c.json({
+      ok: true,
+      enabled,
+      address: enabled ? lanAddress() : null,
+      port: Number(process.env.PORT ?? 5178),
+      pin: enabled ? getSettings().lanPin : "",
+    });
+  });
 
   app.get("/api/settings", (c) => {
     const settings = getSettings();
