@@ -4,7 +4,7 @@ import { DAY_MS, addDays, dayKeyOf, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate, ConflictChoice, EventDraft, EventStatus } from "../shared/types.ts";
 import { extractCandidates } from "./extract.ts";
 import * as notes from "./notes.ts";
-import { detectKind } from "./push.ts";
+import { detectKind, normalizePushUrl } from "./push.ts";
 import { runDigest } from "./scheduler.ts";
 import * as service from "./service.ts";
 import { getSettings, saveSettings, type Settings } from "./settings.ts";
@@ -253,7 +253,8 @@ export function createApi() {
 
     const patch: Partial<Settings> = {};
     if (typeof body.pushEnabled === "boolean") patch.pushEnabled = body.pushEnabled;
-    if (typeof body.pushUrl === "string") patch.pushUrl = body.pushUrl.trim();
+    // 允许直接粘 Server酱 的 SendKey，存之前统一补成完整地址
+    if (typeof body.pushUrl === "string") patch.pushUrl = normalizePushUrl(body.pushUrl);
     if (typeof body.pushTime === "string") {
       const match = body.pushTime.trim().match(/^(\d{1,2}):(\d{2})$/);
       if (!match) return c.json(badRequest("pushTime 要写成 08:00 这种格式"), 400);

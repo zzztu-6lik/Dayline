@@ -14,7 +14,7 @@ const KIND_LABEL: Record<PushKind, string> = {
 const EXAMPLES = [
   {
     kind: "推荐 · 全平台",
-    text: "微信：打开 sct.ftqq.com 扫码登录，把它给你的那条 SendKey 地址整条复制过来。iPhone、安卓都不用装 App",
+    text: "微信：打开 sct.ftqq.com 扫码登录，把 SCT 开头那串 SendKey 粘进来就行，不用自己拼地址。iPhone、安卓都不用装 App",
   },
   {
     kind: "不想用第三方",
@@ -57,8 +57,14 @@ export function SettingsModal({ onClose, onSaved }: Props) {
 
   const save = async () => {
     if (!settings) return;
-    if (settings.pushUrl && !/^https?:\/\//i.test(settings.pushUrl)) {
-      setMessage({ tone: "err", text: "推送地址要以 http:// 或 https:// 开头" });
+    const value = settings.pushUrl.trim();
+    const isUrl = /^https?:\/\//i.test(value);
+    const isServerChanKey = /^SCT[A-Za-z0-9]{8,}$/.test(value);
+    if (value && !isUrl && !isServerChanKey) {
+      setMessage({
+        tone: "err",
+        text: "粘 SendKey（SCT 开头那串）或者完整的 http(s) 地址",
+      });
       return;
     }
     setBusy(true);
@@ -159,12 +165,12 @@ export function SettingsModal({ onClose, onSaved }: Props) {
 
             <div className="mt-2.5">
               <label className="label" htmlFor="push-url">
-                推送地址
+                推送地址 / SendKey
               </label>
               <input
                 id="push-url"
                 className="input font-mono text-[11px]"
-                placeholder="https://sctapi.ftqq.com/xxxx.send 或 https://ntfy.sh/mytopic"
+                placeholder="SCT 开头的 SendKey，或完整的 https:// 地址"
                 value={settings.pushUrl}
                 onChange={(event) => patch({ pushUrl: event.target.value })}
               />
