@@ -18,9 +18,14 @@ AI：建议你这周三下午三点前把字节跳动的后端实习投掉，简
 
 export function ImportModal({ onClose, onDone }: Props) {
   const [step, setStep] = useState<Step>("input");
-  const [text, setText] = useState("");
+  const [pasteText, setPasteText] = useState("");
   const [sourceRef, setSourceRef] = useState("");
+  /** 拖进来或选中的文件；为空时用粘贴的文本 */
+  const [files, setFiles] = useState<{ name: string; text: string }[]>([]);
+  const [dragging, setDragging] = useState(false);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
+  /** 每条候选来自哪个文件（files 的下标），用于分组写入 */
+  const [owners, setOwners] = useState<number[]>([]);
   const [checked, setChecked] = useState<boolean[]>([]);
   const [engine, setEngine] = useState<"llm" | "rule">("rule");
   const [warning, setWarning] = useState<string | undefined>();
@@ -38,21 +43,47 @@ export function ImportModal({ onClose, onDone }: Props) {
       .catch(() => setOptions([]));
   }, []);
 
+  /** 真正的输入源：有文件就用文件，否则用粘贴框 */
+  const sourcesOf = () => {
+    if (files.length) return files;
+    if (pasteText.trim()) {
+      return [{ name: sourceRef.trim() || "粘贴的对话", text: pasteText }];
+    }
+    return [];
+  };
+
   const parse = async () => {
-    if (!text.trim()) {
-      setError("先把对话内容粘进来，或者选一个对话文件");
+    const sources = sourcesOf();
+    if (sources.length === 0) {
+      setError("先把对话内容粘进来，或者把文件拖进这个框里");
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const res = await api.parseTranscript(text, modelId);
-      setCandidates(res.candidates);
-      setChecked(res.candidates.map(() => true));
-      setEngine(res.engine);
-      setWarning(res.warning);
+      const all: Candidate[] = [];
+      const from: number[] = [];
+      let sawLlm = false;
+      const warnings: string[] = [];
+
+      // 一个文件一个文件地抽：本地模型并发会互相拖慢
+      for (let index = 0; index < sources.length; index += 1) {
+        const res = await api.parseTranscript(sources[index].text, modelId);
+        if (res.engine === "llm") sawLlm = true;
+        if (res.warning) warnings.push(`${sources[index].name}: ${res.warning}`);
+        for (const candidate of res.candidates) {
+          all.push(candidate);
+          from.push(index);
+        }
+      }
+
+      setCandidates(all);
+      setOwners(from);
+      setChecked(all.map(() => true));
+      setEngine(sawLlm ? "llm" : "rule");
+      setWarning(warnings.length ? warnings.join("；") : undefined);
       setStep("review");
-      if (res.candidates.length === 0) {
+      if (all.length === 0) {
         setError("没抽到带日期的事件。试试把「周三下午三点」这类时间写清楚一点。");
       }
     } catch (err) {
@@ -63,16 +94,31 @@ export function ImportModal({ onClose, onDone }: Props) {
   };
 
   const commit = async () => {
-    const picked = candidates.filter((_, index) => checked[index]);
-    if (picked.length === 0) {
+    const sources = sourcesOf();
+    const pickedBySource = new Map<number, Candidate[]>();
+    candidates.forEach((candidate, index) => {
+      if (!checked[index]) return;
+      const owner = owners[index] ?? 0;
+      const list = pickedBySource.get(owner) ?? [];
+      list.push(candidate);
+      pickedBySource.set(owner, list);
+    });
+
+    if (pickedBySource.size === 0) {
       setError("至少选一条");
       return;
     }
+
     setBusy(true);
     setError(null);
     try {
-      const res = await api.commitImport(picked, sourceRef.trim() || undefined);
-      setResult(res);
+      const merged: CommitResponse = { batchId: null, outcomes: [] };
+      for (const [owner, items] of pickedBySource) {
+        const res = await api.commitImport(items, sources[owner]?.name);
+        merged.outcomes.push(...res.outcomes);
+        merged.batchId = merged.batchId ?? res.batchId;
+      }
+      setResult(merged);
       setStep("result");
     } catch (err) {
       setError((err as Error).message);
@@ -81,11 +127,17 @@ export function ImportModal({ onClose, onDone }: Props) {
     }
   };
 
-  const onFile = async (file: File | undefined) => {
-    if (!file) return;
-    const content = await file.text();
-    setText(content);
-    if (!sourceRef) setSourceRef(file.name);
+  const addFiles = async (list: FileList | null) => {
+    if (!list || list.length === 0) return;
+    const loaded: { name: string; text: string }[] = [];
+    for (const file of Array.from(list)) {
+      loaded.push({ name: file.name, text: await file.text() });
+    }
+    setFiles((current) => {
+      const names = new Set(current.map((item) => item.name));
+      return [...current, ...loaded.filter((item) => !names.has(item.name))];
+    });
+    setError(null);
   };
 
   const counts = result
@@ -175,24 +227,52 @@ export function ImportModal({ onClose, onDone }: Props) {
             <input
               ref={fileRef}
               type="file"
+              multiple
               accept=".md,.txt,.json,.log"
               className="hidden"
-              onChange={(e) => void onFile(e.target.files?.[0])}
+              onChange={(e) => {
+                void addFiles(e.target.files);
+                e.target.value = "";
+              }}
             />
             <input
               className="input h-8 w-56 text-xs"
               placeholder="来源，如 字节跳动.md"
               value={sourceRef}
               onChange={(e) => setSourceRef(e.target.value)}
+              disabled={files.length > 0}
             />
             <button
               type="button"
               className="btn btn-ghost h-8 text-xs"
-              onClick={() => setText(SAMPLE)}
+              onClick={() => {
+                setPasteText(SAMPLE);
+                setFiles([]);
+              }}
             >
               填入示例
             </button>
           </div>
+
+          {files.length > 0 ? (
+            <ul className="space-y-1 rounded-xl border border-stone-200 p-2">
+              {files.map((file, index) => (
+                <li key={file.name} className="flex items-center gap-2 text-[12px] text-stone-600">
+                  <span className="truncate">{file.name}</span>
+                  <span className="ml-auto shrink-0 text-[10px] text-stone-400">
+                    {Math.max(1, Math.round(file.text.length / 1000))}k 字
+                  </span>
+                  <button
+                    type="button"
+                    className="shrink-0 rounded px-1 text-[11px] text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                    onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}
+                  >
+                    移除
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
 
           {options.length > 1 ? (
             <div className="flex items-center gap-2">
@@ -214,13 +294,32 @@ export function ImportModal({ onClose, onDone }: Props) {
             </div>
           ) : null}
 
-          <textarea
-            autoFocus
-            className="input min-h-[240px] resize-none font-mono text-[12px] leading-6"
-            placeholder={"把和 AI 的对话粘进来…\n\n支持：3月5日 15:00、下周三 下午三点、2026-12-09 10:00\n也认「周五全天」这种没有具体时刻的写法"}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
+          <div
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragging(false);
+              void addFiles(event.dataTransfer.files);
+            }}
+            className={`rounded-xl transition ${dragging ? "ring-2 ring-stone-900/30" : ""}`}
+          >
+            <textarea
+              autoFocus={files.length === 0}
+              className="input min-h-[240px] w-full resize-none font-mono text-[12px] leading-6"
+              placeholder={
+                files.length
+                  ? `已选 ${files.length} 个文件，点「解析」开始抽。也可以继续把文件拖到这块区域。`
+                  : "把和 AI 的对话粘进来，或者把 .md / .txt / .json 文件直接拖到这块区域\n\n支持：3月5日 15:00、下周三 下午三点、2026-12-09 10:00\n也认「周五全天」这种没有具体时刻的写法"
+              }
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              disabled={files.length > 0}
+            />
+          </div>
 
           {warning ? (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">{warning}</p>
@@ -279,6 +378,9 @@ export function ImportModal({ onClose, onDone }: Props) {
                   </div>
                   {candidate.evidence ? (
                     <p className="mt-1 line-clamp-1 text-[11px] text-stone-400">{candidate.evidence}</p>
+                  ) : null}
+                  {files.length > 1 ? (
+                    <p className="mt-0.5 text-[10px] text-stone-400">来自 {files[owners[index] ?? 0]?.name}</p>
                   ) : null}
                 </div>
                 <span className="mt-1 shrink-0 text-[10px] tabular-nums text-stone-300">

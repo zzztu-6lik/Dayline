@@ -10,7 +10,12 @@
     />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- 脚本还没跑起来时也留个东西，白屏比"载入中"难排查多了 -->
+      <div style="font-family: system-ui, sans-serif; padding: 48px; text-align: center; color: #78716c">
+        正在载入 Dayline…
+      </div>
+    </div>
     <script type="module" src="/src/web/main.tsx"></script>
   </body>
 </html>
