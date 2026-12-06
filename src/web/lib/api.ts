@@ -150,4 +150,22 @@ export const api = {
       kind: typeof data.kind === "string" ? data.kind : undefined,
     };
   },
+
+  testLlm: async (): Promise<{
+    ok: boolean;
+    model: string;
+    reply?: string;
+    error?: string;
+    models?: string[];
+  }> => {
+    const res = await fetch("/api/llm/test", { method: "POST" });
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    return {
+      ok: Boolean(data.ok),
+      model: typeof data.model === "string" ? data.model : "",
+      reply: typeof data.reply === "string" ? data.reply : undefined,
+      error: typeof data.error === "string" ? data.error : res.ok ? undefined : `请求失败（${res.status}）`,
+      models: Array.isArray(data.models) ? (data.models as string[]) : undefined,
+    };
+  },
 };

@@ -196,6 +196,14 @@ export function getPending(id: string): PendingItem | null {
   return row ? rowToPending(row) : null;
 }
 
+/** 命令行里只会念短 id，这里按前缀找回来 */
+export function findPendingByIdPrefix(prefix: string): PendingItem[] {
+  const rows = getDb()
+    .prepare(`SELECT * FROM pending WHERE id LIKE ? LIMIT 5`)
+    .all(`${prefix}%`) as unknown as PendingRow[];
+  return rows.map(rowToPending);
+}
+
 export function insertPending(item: PendingItem): void {
   getDb()
     .prepare(`INSERT INTO pending (id, created_at, status, incoming, conflicts, source) VALUES (?, ?, ?, ?, ?, ?)`)

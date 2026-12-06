@@ -113,14 +113,29 @@ export interface ResolveOutcome {
   action: "created" | "replaced" | "discarded" | "missing";
   event: DaylineEvent | null;
   deleted: DaylineEvent[];
+  reason?: string;
 }
 
-/** 用户回答「两个都留 / 替换 / 算了」之后落库。 */
-export function resolvePending(id: string, choice: ConflictChoice): ResolveOutcome {
-  const item = store.getPending(id);
-  if (!item || item.status !== "open") {
-    return { ok: false, action: "missing", event: null, deleted: [] };
+/** 用户回答「两个都留 / 替换 / 算了」之后落库。id 支持短前缀。 */
+export function resolvePending(idOrPrefix: string, choice: ConflictChoice): ResolveOutcome {
+  let item = store.getPending(idOrPrefix);
+  if (!item) {
+    const matches = store.findPendingByIdPrefix(idOrPrefix);
+    if (matches.length > 1) {
+      return {
+        ok: false,
+        action: "missing",
+        event: null,
+        deleted: [],
+        reason: `id 前缀 ${idOrPrefix} 匹配到 ${matches.length} 条待定项，请给更长的 id`,
+      };
+    }
+    item = matches[0] ?? null;
   }
+  if (!item || item.status !== "open") {
+    return { ok: false, action: "missing", event: null, deleted: [], reason: "这条待定项不存在或已经处理过了" };
+  }
+  const id = item.id;
 
   if (choice === "discard") {
     store.setPendingStatus(id, "discarded");

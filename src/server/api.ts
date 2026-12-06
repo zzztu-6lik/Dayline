@@ -3,7 +3,7 @@ import path from "node:path";
 import { DAY_MS, addDays, dayKeyOf, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate, ConflictChoice, EventDraft, EventStatus } from "../shared/types.ts";
 import { extractCandidates } from "./extract.ts";
-import { llmReady } from "./llm.ts";
+import { llmConfig, llmReady, testLlm } from "./llm.ts";
 import * as notes from "./notes.ts";
 import { detectKind, normalizePushUrl } from "./push.ts";
 import { runDigest } from "./scheduler.ts";
@@ -292,6 +292,13 @@ export function createApi() {
   app.post("/api/push/test", async (c) => {
     const result = await runDigest({ force: true, markSent: false });
     return c.json({ ok: result.sent, ...result }, result.sent ? 200 : 502);
+  });
+
+  app.post("/api/llm/test", async (c) => {
+    const config = llmConfig();
+    if (!config) return c.json({ ok: false, error: "还没填接口地址和密钥" }, 400);
+    const result = await testLlm(config);
+    return c.json(result, result.ok ? 200 : 502);
   });
 
   return app;

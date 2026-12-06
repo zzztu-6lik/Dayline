@@ -39,6 +39,8 @@ interface Props {
 export function SettingsModal({ onClose, onSaved }: Props) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [apiKeyDraft, setApiKeyDraft] = useState("");
+  const [models, setModels] = useState<string[]>([]);
+  const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
 
@@ -109,6 +111,26 @@ export function SettingsModal({ onClose, onSaved }: Props) {
       setMessage({ tone: "err", text: (error as Error).message });
     } finally {
       setBusy(false);
+    }
+  };
+
+  // 模型连通性：先保存再测，和推送那边保持一致
+  const testModel = async () => {
+    setTesting(true);
+    setMessage(null);
+    try {
+      if (!(await persist())) return;
+      const result = await api.testLlm();
+      if (result.models?.length) setModels(result.models);
+      setMessage(
+        result.ok
+          ? { tone: "ok", text: `连上了（${result.model}）· 它回了：${result.reply || "（空）"}` }
+          : { tone: "err", text: result.error ?? "连不上，检查地址和模型名" },
+      );
+    } catch (error) {
+      setMessage({ tone: "err", text: (error as Error).message });
+    } finally {
+      setTesting(false);
     }
   };
 
@@ -281,6 +303,34 @@ export function SettingsModal({ onClose, onSaved }: Props) {
                     onChange={(event) => patch({ llmModel: event.target.value })}
                   />
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className="btn btn-outline h-7 px-2.5 text-[11px]"
+                  onClick={testModel}
+                  disabled={testing || busy}
+                >
+                  {testing ? "连接中…" : "测试连接"}
+                </button>
+                {models.length ? (
+                  <span className="text-[11px] text-stone-400">本机已装：</span>
+                ) : null}
+                {models.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => patch({ llmModel: name })}
+                    className={`rounded-md px-1.5 py-0.5 text-[10px] transition ${
+                      settings.llmModel === name
+                        ? "bg-stone-900 text-white"
+                        : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                    }`}
+                  >
+                    {name}
+                  </button>
+                ))}
               </div>
             </div>
 

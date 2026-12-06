@@ -103,6 +103,21 @@ npm start
 
 **导入旧对话时，相对时间按消息自己的时间戳算。** 记录里带着 `[2026-11-25 14:30]` 这种标记的话，里面的「这周三」会按 11 月 25 日算，而不是按今天——不会把三周前的承诺挪到下个月去。解析结果里日期已经在过去的，会标一个「过去」的角标，方便你判断要不要补做。
 
+### 路径三：命令行（给 agent 用，不用装任何客户端）
+
+[`src/cli.ts`](src/cli.ts) 把同一套工具做成了命令行。任何能执行命令的 agent——DeepSeek Harness、Claude Code、Cursor 的终端、你自己的脚本——都能用它写日历：
+
+```bash
+node src/cli.ts today
+node src/cli.ts add --title "投递字节跳动" --date 2026-12-09 --start 15:00
+node src/cli.ts pending
+node src/cli.ts resolve --id 9957f463 --choice keep_both
+```
+
+仓库根目录的 [`AGENTS.md`](AGENTS.md) 是给 agent 看的说明书：先查今天、相对日期自己换算、**遇到冲突必须问用户**。会自动加载工作区指令文件的客户端（DeepSeek Harness 的「工作区指令加载」就是干这个的）读一遍就能照做。
+
+不用 MCP、不用装插件，只要能跑命令就行。命令行和 MCP 调的是同一份实现，所以冲突判定不会有第二种行为。
+
 ## 冲突协议长什么样
 
 MCP 客户端调用 `dayline_add_event`，撞车时不会静默写入，而是返回一段可以直接念给用户听的话：
@@ -178,6 +193,8 @@ Dayline · 12 月 6 日
 
 时区跟随运行机器的系统时区。
 
+模型也可以直接在网页「设置 → AI 模型」里填，那边的值优先于 `.env`。**本机 Ollama 不用填 key**：接口地址写 `http://localhost:11434/v1`，模型填 `ollama list` 里出现的名字（比如 `qwen2.5:14b`），点「测试连接」会顺手把本机装了的模型列出来让你点选。
+
 ## HTTP API
 
 | 方法 | 路径 | 说明 |
@@ -198,17 +215,19 @@ Dayline · 12 月 6 日
 | `PUT` | `/api/events/:id/note` | 保存笔记（写进 `notes/`） |
 | `DELETE` | `/api/events/:id/note` | 删掉笔记 |
 | `POST` | `/api/events/:id/note/generate` | `{ source }` → 模型整理或模板 |
-| `GET` | `/api/settings` | 早报配置 + 识别出的渠道 |
-| `PUT` | `/api/settings` | 改开关 / 时间 / 推送地址 |
+| `GET` | `/api/settings` | 早报 / 模型配置（密钥只回传"有没有配"，不回传内容） |
+| `PUT` | `/api/settings` | 改开关 / 时间 / 推送地址 / 模型 |
 | `POST` | `/api/push/test` | 立刻发一条，验证渠道通不通 |
+| `POST` | `/api/llm/test` | 用当前配置真发一句话，验证模型通不通 |
 
 ## 目录结构
 
 ```text
 src/
-  shared/          前后端共用的纯逻辑（冲突引擎、日期工具、类型）
+  shared/          前后端共用的纯逻辑（冲突引擎、日期工具、类型、推送渠道识别）
   server/          Hono 单进程：/api + 静态资源 + MCP 工具实现
   mcp/stdio.ts     MCP stdio 入口，给桌面客户端用
+  cli.ts           命令行入口，给 agent 和脚本用
   web/             React + Tailwind 的月视图界面
 notes/             学习笔记（.md，git 忽略）
 tests/             只测冲突引擎——这是唯一不允许错的逻辑

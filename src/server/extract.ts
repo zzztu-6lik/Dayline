@@ -323,7 +323,10 @@ const SYSTEM_PROMPT = `你是一个日程抽取器。输入是一段人与 AI �
 3. 用户说「明天」「周五」这类相对时间，请以**下面给出的那个基准日**换算成绝对日期。
 4. title 要短，动词开头，例如「投递字节跳动实习」「复习第三章」。
 5. 没有具体时刻就设 all_day 为 true，start 为 null。
-6. 原文里带着消息时间戳（形如 [2026-11-25 14:30]）时，相对时间以**那条消息的时间**为准，不要一律用今天的日期。`;
+6. 原文里带着消息时间戳（形如 [2026-11-25 14:30]）时，相对时间以**那条消息的时间**为准，不要一律用今天的日期。
+7. 中文的「下周X」指**下一个自然周的星期 X**，不是「即将到来的星期 X」。
+   例如基准日是周三，「下周四」是下周三之后的第二天（+8 天），不是明天；
+   「这周X」若那天已经过去，指过去的那一天。`;
 
 function buildUserPrompt(text: string, anchorMs: number, fromStamp: boolean): string {
   const d = new Date(anchorMs);
@@ -398,7 +401,13 @@ export async function extractCandidates(text: string, nowMs = Date.now()): Promi
   const config = llmConfig();
   if (config) {
     try {
-      const raw = await chatJson(SYSTEM_PROMPT, buildUserPrompt(trimmed, anchor, stamp !== null), config);
+      // 本地模型（尤其带思考链的）会慢，给足时间
+      const raw = await chatJson(
+        SYSTEM_PROMPT,
+        buildUserPrompt(trimmed, anchor, stamp !== null),
+        config,
+        120_000,
+      );
       return { candidates: candidatesFromLlm(extractJsonBlock(raw)), engine: "llm" };
     } catch (error) {
       return {

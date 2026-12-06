@@ -6,6 +6,18 @@ export interface LlmConfig {
   model: string;
 }
 
+/** 本机跑的模型（Ollama / LM Studio）不需要真密钥，给个占位符就行 */
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "0.0.0.0", "::1", "host.docker.internal"]);
+
+export function isLocalEndpoint(baseUrl: string): boolean {
+  try {
+    const url = new URL(/^https?:\/\//i.test(baseUrl) ? baseUrl : `http://${baseUrl}`);
+    return LOCAL_HOSTS.has(url.hostname.replace(/^\[|\]$/g, ""));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 只认 OpenAI 兼容的 /chat/completions，所以 DeepSeek、Kimi、Qwen、GLM、
  * OpenAI、Ollama、LM Studio 都能直接填进来。
@@ -13,17 +25,54 @@ export interface LlmConfig {
  */
 export function llmConfig(): LlmConfig | null {
   const settings = getSettings();
+  const baseUrl = settings.llmBaseUrl.trim() || "https://api.deepseek.com/v1";
   const apiKey = settings.llmApiKey.trim();
-  if (!apiKey) return null;
-  return {
-    baseUrl: settings.llmBaseUrl.trim() || "https://api.deepseek.com/v1",
-    apiKey,
-    model: settings.llmModel.trim() || "deepseek-chat",
-  };
+  // 本地端点不强制要 key，省得用户为了 Ollama 去编一串假的
+  if (!apiKey && !isLocalEndpoint(baseUrl)) return null;
+  return { baseUrl, apiKey: apiKey || "local", model: settings.llmModel.trim() || "deepseek-chat" };
 }
 
 export function llmReady(): boolean {
   return llmConfig() !== null;
+}
+
+export interface LlmTestResult {
+  ok: boolean;
+  model: string;
+  reply?: string;
+  error?: string;
+  /** 本地端点（Ollama）顺带列出已装的模型，方便界面里直接选 */
+  models?: string[];
+}
+
+async function listLocalModels(baseUrl: string): Promise<string[] | undefined> {
+  if (!isLocalEndpoint(baseUrl)) return undefined;
+  try {
+    const origin = new URL(/^https?:\/\//i.test(baseUrl) ? baseUrl : `http://${baseUrl}`).origin;
+    const res = await fetch(`${origin}/api/tags`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as { models?: { name?: string }[] };
+    const names = (data.models ?? []).map((m) => m.name).filter((n): n is string => Boolean(n));
+    return names.length ? names : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 界面上的「测试连接」：真的发一句话过去，通不通当场知道 */
+export async function testLlm(config: LlmConfig): Promise<LlmTestResult> {
+  const models = await listLocalModels(config.baseUrl);
+  try {
+    const reply = await chatText(
+      "你是一个连通性测试助手，只回复两个字。",
+      "回复：可以",
+      config,
+      60_000,
+    );
+    return { ok: true, model: config.model, reply: reply.trim().slice(0, 40), models };
+  } catch (error) {
+    return { ok: false, model: config.model, error: (error as Error).message, models };
+  }
 }
 
 export function endpointOf(baseUrl: string): string {

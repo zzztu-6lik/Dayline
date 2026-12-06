@@ -210,7 +210,7 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
           ? `${dayKeyOf(p.incoming.startMs)} 全天`
           : `${dayKeyOf(p.incoming.startMs)} ${fmtTime(p.incoming.startMs)}`;
         const against = p.conflicts.map((e) => formatEvent(e)).join("；");
-        return `- ${p.id}：想加入 ${when}「${p.incoming.title}」，与 ${against} 冲突`;
+        return `- ${p.id.slice(0, 8)}：想加入 ${when}「${p.incoming.title}」，与 ${against} 冲突`;
       });
       return text(`待处理的冲突：\n${lines.join("\n")}`);
     }
@@ -223,7 +223,7 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
         return text(`choice 必须是 ${CHOICE_HINT}`, true);
       }
       const outcome = service.resolvePending(pendingId, choice);
-      if (!outcome.ok) return text("这条待定项不存在或已经处理过了", true);
+      if (!outcome.ok) return text(outcome.reason ?? "这条待定项不存在或已经处理过了", true);
       if (outcome.action === "discarded") return text("已放弃这条，没有写入日历。");
       if (outcome.action === "replaced") {
         return text(
