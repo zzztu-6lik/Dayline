@@ -2,7 +2,7 @@ import { dateLabel, dayKeyOf, fmtTime } from "../shared/datetime.ts";
 import * as service from "./service.ts";
 import * as store from "./store.ts";
 
-export type PushKind = "bark" | "ntfy" | "feishu" | "wecom" | "webhook";
+export type PushKind = "serverchan" | "bark" | "ntfy" | "feishu" | "wecom" | "webhook";
 
 /** 只靠地址猜渠道，用户不用理解这些名词，粘对地址就行 */
 export function detectKind(rawUrl: string): PushKind {
@@ -12,20 +12,16 @@ export function detectKind(rawUrl: string): PushKind {
   } catch {
     return "webhook";
   }
+  // Server酱：微信推送，iPhone / 安卓都不用额外装 App
+  if (host.includes("ftqq.com") || host.includes("ft07.com") || host.includes("sctapi")) {
+    return "serverchan";
+  }
   if (host.includes("day.app")) return "bark";
   if (host.includes("ntfy")) return "ntfy";
   if (host.includes("feishu") || host.includes("larksuite")) return "feishu";
   if (host.includes("weixin") || host.includes("qq.com")) return "wecom";
   return "webhook";
 }
-
-export const KIND_LABEL: Record<PushKind, string> = {
-  bark: "Bark（iPhone）",
-  ntfy: "ntfy",
-  feishu: "飞书群机器人",
-  wecom: "企业微信群机器人",
-  webhook: "通用 webhook",
-};
 
 export interface PushResult {
   ok: boolean;
@@ -47,7 +43,30 @@ export async function sendPush(rawUrl: string, title: string, body: string): Pro
   try {
     let res: Response;
 
-    if (kind === "bark") {
+    if (kind === "serverchan") {
+      // Server酱：微信服务号推送，iPhone 和安卓都用同一个入口
+      // 地址形如 https://sctapi.ftqq.com/<SendKey>.send 或 https://<uid>.push.ft07.com/send/<key>.send
+      const endpoint = /\.send$/.test(rawUrl) ? rawUrl : `${rawUrl.replace(/\/+$/, "")}.send`;
+      res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded; charset=utf-8" },
+        body: new URLSearchParams({ title, desp: body }).toString(),
+        signal,
+      });
+
+      if (res.ok) {
+        // 它失败时也返回 200，靠 code 判断
+        const payload = (await res.clone().json().catch(() => null)) as { code?: number; message?: string } | null;
+        if (payload && typeof payload.code === "number" && payload.code !== 0) {
+          return {
+            ok: false,
+            kind,
+            status: res.status,
+            error: payload.message || `Server酱返回 code=${payload.code}`,
+          };
+        }
+      }
+    } else if (kind === "bark") {
       const url = new URL(rawUrl);
       const deviceKey = url.pathname.replace(/^\/+/, "");
       res = await fetch(

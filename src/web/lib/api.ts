@@ -45,7 +45,7 @@ export interface CommitResponse {
   outcomes: (AddResponse & { candidate: Candidate })[];
 }
 
-export type PushKind = "bark" | "ntfy" | "feishu" | "wecom" | "webhook";
+export type PushKind = "serverchan" | "bark" | "ntfy" | "feishu" | "wecom" | "webhook";
 
 export interface Settings {
   pushEnabled: boolean;

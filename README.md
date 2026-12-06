@@ -121,12 +121,15 @@ dayline_resolve_conflict。可选 choice：keep_both / replace / discard。
 
 日历不打开就不会提醒你，所以 Dayline 会自己把话送到手机上。网页右上角「设置」填一个地址就行，**不用服务器、不用公网 IP**：
 
-| 渠道 | 填什么 | 适合 |
+| 渠道 | 填什么 | 覆盖 |
 | --- | --- | --- |
-| Bark | `https://api.day.app/你的key` | iPhone |
-| ntfy | `https://ntfy.sh/你的topic` | 安卓 / 双持 / 不注册 |
-| 飞书 / 企业微信 | 群机器人的 webhook 地址 | 已经在用的话最省事 |
+| **微信（Server酱）** | `sct.ftqq.com` 给你的那条 SendKey 地址 | **iPhone + 安卓通吃，不装 App** |
+| ntfy | `https://ntfy.sh/你的topic` | 双平台，但需要装 App |
+| 飞书 / 企业微信 | 群机器人的 webhook 地址 | 双平台，已经在用的话最省事 |
+| Bark | `https://api.day.app/你的key` | 只有 iPhone |
 | 通用 webhook | 任何收 POST 的地址 | 自己接 |
+
+**跨平台就选微信。** 不是因为它技术上更先进，而是因为国产安卓（小米、华为、OV）的省电策略会把自建推送 App 杀掉，而微信在白名单里——这是唯一能保证「第二天早上真的响」的渠道。代价是消息内容会经过 Server酱 的服务器。
 
 地址是按域名自动识别渠道的，填一个就行。到点推的内容长这样：
 

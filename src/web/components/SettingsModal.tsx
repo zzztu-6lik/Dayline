@@ -3,6 +3,7 @@ import { api, type PushKind, type Settings } from "../lib/api";
 import { Modal } from "./Modal";
 
 const KIND_LABEL: Record<PushKind, string> = {
+  serverchan: "微信（Server酱）",
   bark: "Bark（iPhone）",
   ntfy: "ntfy",
   feishu: "飞书群机器人",
@@ -11,9 +12,22 @@ const KIND_LABEL: Record<PushKind, string> = {
 };
 
 const EXAMPLES = [
-  { kind: "iPhone", text: "Bark：装上 App，复制它给的那条 https://api.day.app/xxxx" },
-  { kind: "安卓 / 双持", text: "ntfy：装 App，填 https://ntfy.sh/你的topic" },
-  { kind: "已经在用", text: "飞书 / 企业微信：群设置里加「自定义机器人」，复制 webhook 地址" },
+  {
+    kind: "推荐 · 全平台",
+    text: "微信：打开 sct.ftqq.com 扫码登录，把它给你的那条 SendKey 地址整条复制过来。iPhone、安卓都不用装 App",
+  },
+  {
+    kind: "不想用第三方",
+    text: "ntfy：装 App 后填 https://ntfy.sh/你的topic。小米上要额外给它开「自启动」，否则会被省电策略杀掉",
+  },
+  {
+    kind: "已经在用",
+    text: "飞书 / 企业微信：群设置里加「自定义机器人」，复制 webhook 地址",
+  },
+  {
+    kind: "只有 iPhone",
+    text: "Bark：装 App，复制它给的那条 https://api.day.app/xxxx",
+  },
 ];
 
 interface Props {
@@ -150,7 +164,7 @@ export function SettingsModal({ onClose, onSaved }: Props) {
               <input
                 id="push-url"
                 className="input font-mono text-[11px]"
-                placeholder="https://api.day.app/xxxx 或 https://ntfy.sh/mytopic"
+                placeholder="https://sctapi.ftqq.com/xxxx.send 或 https://ntfy.sh/mytopic"
                 value={settings.pushUrl}
                 onChange={(event) => patch({ pushUrl: event.target.value })}
               />
