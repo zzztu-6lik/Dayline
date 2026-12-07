@@ -27,16 +27,16 @@ export function PendingPanel({ pending, onResolve, onEdit }: Props) {
   };
 
   return (
-    <section className="mt-3 rounded-2xl border border-amber-200 bg-amber-50/50 p-3">
+    <section className="card mt-4 p-3">
       <div className="flex items-center gap-2">
         <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-        <p className="text-[12px] font-medium text-amber-800">待定 {pending.length}</p>
-        <span className="text-[11px] text-amber-700/70">撞了时间，先不写进日历</span>
+        <p className="text-[12px] font-medium text-stone-800">待定 {pending.length}</p>
+        <span className="text-[11px] text-stone-400">撞了时间，还没写进日历</span>
       </div>
 
-      <ul className="mt-2 space-y-2.5">
+      <ul className="mt-2.5 space-y-2">
         {pending.map((item) => (
-          <li key={item.id} className="rounded-xl border border-amber-200 bg-white/80 p-2.5">
+          <li key={item.id} className="rounded-xl border border-amber-200 bg-amber-50/50 p-2.5">
             <div className="flex items-baseline gap-1.5">
               <span className="rounded bg-amber-100 px-1 py-0.5 text-[10px] font-medium text-amber-700">
                 {item.reason === "similar" ? "很像" : "冲突"}
