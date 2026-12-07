@@ -25,8 +25,11 @@ interface DayColumnProps {
   onMove: (event: DaylineEvent, startMs: number, endMs: number) => void;
 }
 
-/** 拖动时按 15 分钟对齐 */
+/** 拖动时按 15 分钟对齐；拉伸时最短 30 分钟 */
 const SNAP_MINUTES = 15;
+const MIN_DURATION_MS = 30 * 60_000;
+
+type DragMode = "move" | "start" | "end";
 
 function DayColumn({
   dayMs,
@@ -47,6 +50,7 @@ function DayColumn({
   const rulerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     id: string;
+    mode: DragMode;
     startX: number;
     startY: number;
     origStart: number;
@@ -56,9 +60,12 @@ function DayColumn({
   const dragged = useRef(false);
   const [dragState, setDragState] = useState<{
     id: string;
+    mode: DragMode;
     minutes: number;
     pxPerHour: number;
     targetDayMs: number;
+    origStart: number;
+    origEnd: number;
     /** 鼠标的视口坐标，幽灵卡跟着它走 */
     x: number;
     y: number;
@@ -73,11 +80,13 @@ function DayColumn({
     return weekDays[index] ?? dayMs;
   };
 
-  const onPointerDown = (native: React.PointerEvent, event: DaylineEvent) => {
+  const onPointerDown = (native: React.PointerEvent, event: DaylineEvent, mode: DragMode = "move") => {
     const ruler = rulerRef.current;
     if (!ruler || native.button !== 0) return;
+    native.stopPropagation();
     dragRef.current = {
       id: event.id,
+      mode,
       startX: native.clientX,
       startY: native.clientY,
       origStart: event.startMs,
@@ -96,12 +105,15 @@ function DayColumn({
     dragged.current = true;
     const rawMinutes = (dy / drag.pxPerHour) * 60;
     const minutes = Math.round(rawMinutes / SNAP_MINUTES) * SNAP_MINUTES;
-    const targetDayMs = dayAt(native.clientX);
     setDragState({
       id: drag.id,
+      mode: drag.mode,
       minutes,
       pxPerHour: drag.pxPerHour,
-      targetDayMs,
+      // 拉伸只改时间，不换天
+      targetDayMs: drag.mode === "move" ? dayAt(native.clientX) : dayMs,
+      origStart: drag.origStart,
+      origEnd: drag.origEnd,
       x: native.clientX,
       y: native.clientY,
     });
@@ -113,19 +125,46 @@ function DayColumn({
     const state = dragState;
     setDragState(null);
     (native.currentTarget as HTMLElement).releasePointerCapture(native.pointerId);
-    if (!drag || !state || !dragged.current || state.minutes === 0) return;
+    if (!drag || !state || !dragged.current) return;
+    if (state.mode === "move" && state.minutes === 0) return;
+    if (state.mode !== "move" && state.minutes === 0) return;
 
     const delta = state.minutes * 60_000;
-    const duration = drag.origEnd - drag.origStart;
-    // 目标那天的同一时刻；跨天时保持原来的时间点
-    const targetDayMs = state.targetDayMs ?? dayMs;
-    const shifted = startOfDayMs(targetDayMs) + (drag.origStart - startOfDayMs(dayMs)) + delta;
-    // 别把事件拖出 07:00–23:00
-    const earliest = startOfDayMs(targetDayMs) + DAY_START_HOUR * 3_600_000;
-    const latest = startOfDayMs(targetDayMs) + DAY_END_HOUR * 3_600_000 - duration;
-    const nextStart = Math.min(Math.max(shifted, earliest), latest);
     const target = events.find((item) => item.id === drag.id);
-    if (target) onMove(target, nextStart, nextStart + duration);
+    if (!target) return;
+
+    const dayStart = startOfDayMs(dayMs);
+    const earliest = dayStart + DAY_START_HOUR * 3_600_000;
+    const latest = dayStart + DAY_END_HOUR * 3_600_000;
+
+    if (state.mode === "start") {
+      // 拖上边：改开始时间，结束时间不动，最短 30 分钟
+      const nextStart = Math.min(
+        Math.max(drag.origStart + delta, earliest),
+        drag.origEnd - MIN_DURATION_MS,
+      );
+      onMove(target, nextStart, drag.origEnd);
+      return;
+    }
+
+    if (state.mode === "end") {
+      // 拖下边：改结束时间，开始时间不动，最短 30 分钟
+      const nextEnd = Math.max(
+        Math.min(drag.origEnd + delta, latest),
+        drag.origStart + MIN_DURATION_MS,
+      );
+      onMove(target, drag.origStart, nextEnd);
+      return;
+    }
+
+    // 拖整块：换天 + 换时间
+    const duration = drag.origEnd - drag.origStart;
+    const targetDayMs = state.targetDayMs ?? dayMs;
+    const shifted = startOfDayMs(targetDayMs) + (drag.origStart - dayStart) + delta;
+    const dayEarliest = startOfDayMs(targetDayMs) + DAY_START_HOUR * 3_600_000;
+    const dayLatest = startOfDayMs(targetDayMs) + DAY_END_HOUR * 3_600_000 - duration;
+    const nextStart = Math.min(Math.max(shifted, dayEarliest), dayLatest);
+    onMove(target, nextStart, nextStart + duration);
   };
 
   return (
@@ -214,10 +253,10 @@ function DayColumn({
               title={`${fmtTime(event.startMs)}–${fmtTime(event.endMs)} ${event.title}${
                 event.notes ? `\n${event.notes}` : ""
               }\n拖动可以改时间`}
-              className={`absolute inset-x-0.5 overflow-hidden rounded border-l-2 px-1 text-left text-[9px] leading-[1.15] ${BLOCK_TONE[event.tags[0] ?? "生活"] ?? BLOCK_TONE["生活"]} ${
+              className={`group/block absolute inset-x-0.5 overflow-hidden rounded border-l-2 px-1 text-left text-[9px] leading-[1.15] ${BLOCK_TONE[event.tags[0] ?? "生活"] ?? BLOCK_TONE["生活"]} ${
                 moving
                   ? "cursor-grabbing opacity-30"
-                  : "transition hover:brightness-95"
+                  : "cursor-grab transition hover:brightness-95"
               }`}
               style={{
                 top: `${topPct}%`,
@@ -225,6 +264,21 @@ function DayColumn({
                 touchAction: "none",
               }}
             >
+              {/* 上下两条可拖拽的边：拖上边改开始，拖下边改结束 */}
+              <span
+                role="presentation"
+                onPointerDown={(native) => onPointerDown(native, event, "start")}
+                onPointerMove={onPointerMove}
+                onPointerUp={(native) => onPointerUp(native)}
+                className="absolute inset-x-0 top-0 z-10 h-1.5 cursor-ns-resize rounded-t hover:bg-stone-900/25"
+              />
+              <span
+                role="presentation"
+                onPointerDown={(native) => onPointerDown(native, event, "end")}
+                onPointerMove={onPointerMove}
+                onPointerUp={(native) => onPointerUp(native)}
+                className="absolute inset-x-0 bottom-0 z-10 h-1.5 cursor-ns-resize rounded-b hover:bg-stone-900/25"
+              />
               <span className="block truncate font-medium" style={{ minHeight: 0 }}>
                 {event.title}
               </span>
@@ -241,17 +295,29 @@ function DayColumn({
       {/* 幽灵卡：跟着鼠标走，横向纵向都能看到落点 */}
       {dragState ? (
         <div
-          className="pointer-events-none fixed z-50 w-[150px] rounded-lg border border-stone-700 bg-stone-900/95 px-2 py-1.5 text-white shadow-2xl"
+          className="pointer-events-none fixed z-50 w-[160px] rounded-lg border border-stone-700 bg-stone-900/95 px-2 py-1.5 text-white shadow-2xl"
           style={{ left: dragState.x + 14, top: dragState.y - 18 }}
         >
           <p className="text-[10px] font-medium text-amber-300">
-            {WEEKDAYS[(new Date(dragState.targetDayMs).getDay() + 6) % 7]}{" "}
-            {fmtTime(
-              startOfDayMs(dragState.targetDayMs) +
-                (timedEvents.find((e) => e.id === dragState.id)?.startMs ?? dayMs) -
-                startOfDayMs(dayMs) +
-                dragState.minutes * 60_000,
-            )}
+            {dragState.mode === "move"
+              ? `${WEEKDAYS[(new Date(dragState.targetDayMs).getDay() + 6) % 7]} ${fmtTime(
+                  startOfDayMs(dragState.targetDayMs) +
+                    (dragState.origStart - startOfDayMs(dayMs)) +
+                    dragState.minutes * 60_000,
+                )}`
+              : dragState.mode === "start"
+                ? `开始 ${fmtTime(
+                    Math.min(
+                      dragState.origStart + dragState.minutes * 60_000,
+                      dragState.origEnd - MIN_DURATION_MS,
+                    ),
+                  )}`
+                : `结束 ${fmtTime(
+                    Math.max(
+                      dragState.origEnd + dragState.minutes * 60_000,
+                      dragState.origStart + MIN_DURATION_MS,
+                    ),
+                  )}`}
           </p>
           <p className="mt-0.5 truncate text-[11px]">
             {timedEvents.find((e) => e.id === dragState.id)?.title ?? ""}
