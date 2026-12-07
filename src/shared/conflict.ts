@@ -124,17 +124,21 @@ export function isSimilarTitle(a: string, b: string): boolean {
 export function classify(incoming: EventDraft, existing: DaylineEvent[]): ClassifyResult {
   const inc = intervalOf(incoming);
 
-  if (existing.some((e) => isDuplicate(incoming, e))) {
+  // 已经完成 / 已跳过的事不再占用时间。
+  // 你提前点了「完成」，那个时段就是空的——不该拦着新安排。
+  const live = existing.filter((e) => e.status === "planned");
+
+  if (live.some((e) => isDuplicate(incoming, e))) {
     return { kind: "duplicate", conflicts: [] };
   }
 
-  const conflicts = existing.filter((e) => overlaps(inc, intervalOf(e)));
+  const conflicts = live.filter((e) => overlaps(inc, intervalOf(e)));
   if (conflicts.length > 0) {
     return { kind: "conflict", conflicts };
   }
 
   const dayKey = dayKeyOf(inc.start);
-  const sameDay = existing.filter((e) => dayKeyOf(intervalOf(e).start) === dayKey);
+  const sameDay = live.filter((e) => dayKeyOf(intervalOf(e).start) === dayKey);
   const similars = sameDay.filter((e) => isSimilarTitle(incoming.title, e.title));
   if (similars.length > 0) {
     return { kind: "similar", conflicts: similars };

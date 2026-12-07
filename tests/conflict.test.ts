@@ -195,3 +195,29 @@ describe("相似事件：同一天、标题很像，先问一句", () => {
     expect(res.kind).toBe("created");
   });
 });
+
+describe("已完成的事件不再占用时间", () => {
+  it("同一时段，原来那条已完成 → 不冲突", () => {
+    const existing = [ev({ title: "给面试官发感谢邮件", startMs: at(12, 30), status: "done" })];
+    const res = classify(draft({ title: "提示测试", startMs: at(12, 45) }), existing);
+    expect(res.kind).not.toBe("conflict");
+  });
+
+  it("已完成的那条也不会再触发「很像」", () => {
+    const existing = [ev({ title: "美团面试", startMs: at(9), status: "done" })];
+    const res = classify(draft({ title: "美团面试", startMs: at(15) }), existing);
+    expect(res.kind).not.toBe("similar");
+  });
+
+  it("已完成的那条也不算重复", () => {
+    const existing = [ev({ title: "投递字节跳动", startMs: at(15), status: "done" })];
+    const res = classify(draft({ title: "投递字节跳动", startMs: at(15) }), existing);
+    expect(res.kind).not.toBe("duplicate");
+  });
+
+  it("计划中的那条仍然会拦", () => {
+    const existing = [ev({ title: "给面试官发感谢邮件", startMs: at(12, 30) })];
+    const res = classify(draft({ title: "提示测试", startMs: at(12, 45) }), existing);
+    expect(res.kind).toBe("conflict");
+  });
+});
