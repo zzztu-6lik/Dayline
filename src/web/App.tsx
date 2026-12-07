@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DAY_MS, addMonths, dateLabel, dayKeyOf, monthLabel, monthMatrix, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate, ConflictChoice, DaylineEvent, EventDraft, PendingItem } from "../shared/types.ts";
 import type { RepeatRule } from "../shared/recurrence.ts";
 import { api, setPin } from "./lib/api.ts";
 import { askNotifyPermission, claim, notifyPermission, showNotification } from "./lib/notify.ts";
+import { getSoundOn, playChime, unlockChime } from "./lib/chime.ts";
 import { MonthGrid } from "./components/MonthGrid.tsx";
 import { DayPanel } from "./components/DayPanel.tsx";
 import { EventModal } from "./components/EventModal.tsx";
@@ -50,6 +51,7 @@ export default function App() {
     notifyPermission(),
   );
   const [reminders, setReminders] = useState<{ id: string; title: string; line: string }[]>([]);
+  const soundOn = useRef(getSoundOn());
   const currentDiscardPending = useRef<string | null>(null);
   const toastTimer = useRef<number | null>(null);
 
@@ -71,8 +73,14 @@ export default function App() {
         ...current,
         { id: `test-${Date.now()}`, title: "测试提醒（网页内黑卡片）", line },
       ]);
+      if (soundOn.current) playChime();
     };
     window.addEventListener("dayline:test-reminder", onTest);
+
+    // 浏览器要求先有用户手势才允许出声，这里顺手解锁
+    const unlock = () => unlockChime();
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
 
     const tick = () => {
       void api
@@ -84,6 +92,7 @@ export default function App() {
             const when = new Date(item.startMs).toTimeString().slice(0, 5);
             const line = `${when} 开始${item.remindBeforeMin ? `（提前 ${item.remindBeforeMin} 分钟）` : ""}`;
             showNotification(item.id, `Dayline · ${item.title}`, line);
+            if (soundOn.current) playChime();
             setReminders((current) => [...current, { id: item.id, title: item.title, line }]);
           }
         })

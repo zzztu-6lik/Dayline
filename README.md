@@ -253,6 +253,11 @@ cd D:/PycharmProjects/dp && dayline init   # 每个项目一次
 
 ![设置：早报与提醒](docs/settings-push.png)
 
+手机微信上收到的样子：
+
+<img src="docs/notify-wechat.jpg" width="320" alt="微信收到的提醒">
+
+
 #### 怎么拿到 Server酱 的 SendKey（微信推送）
 
 不用注册、不用装 App，全程 2 分钟：
@@ -288,6 +293,10 @@ Dayline · 12 月 6 日
 
 - **电脑**：浏览器通知 + 页面右下角黑卡片（不依赖 Windows 任何通知开关，一定看得见）
 - **微信**：可选，受额度限制
+
+<img src="docs/notify-windows.png" width="420" alt="电脑上的提醒">
+
+提醒时还会播一声柔和的两声短音（WebAudio 现场合成，不用音频文件），设置里能关。
 
 **额度是 Server酱 的限制，不是 Dayline 抠门**：
 

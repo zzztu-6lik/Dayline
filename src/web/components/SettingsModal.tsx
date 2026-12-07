@@ -3,6 +3,7 @@ import { detectKind, isAcceptablePushInput, type PushKind } from "../../shared/p
 import { api, authHeaders, type Settings } from "../lib/api";
 import { askNotifyPermission, notifyPermission, notifySupported } from "../lib/notify.ts";
 import { getBold, getScale, SCALES, setBold, setScale } from "../lib/display.ts";
+import { getSoundOn, playChime, setSoundOn } from "../lib/chime.ts";
 import { Modal } from "./Modal";
 
 const KIND_LABEL: Record<PushKind, string> = {
@@ -52,6 +53,7 @@ export function SettingsModal({ onClose, onSaved }: Props) {
   );
   const [scaleOn, setScaleOn] = useState<number>(() => getScale());
   const [boldOn, setBoldOn] = useState<boolean>(() => getBold());
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => getSoundOn());
   const backupInput = useRef<HTMLInputElement>(null);
 
   const exportBackup = async () => {
@@ -344,17 +346,46 @@ export function SettingsModal({ onClose, onSaved }: Props) {
               </div>
             </div>
 
-            <ul className="mt-3 space-y-1 rounded-lg bg-stone-50 p-2.5">
-              {EXAMPLES.map((item) => (
-                <li key={item.kind} className="text-[11px] leading-5 text-stone-500">
-                  <span className="mr-1 text-stone-400">{item.kind}</span>
-                  {item.text}
+            <details className="mt-3 rounded-lg bg-stone-50 p-2.5">
+              <summary className="cursor-pointer select-none text-[11px] font-medium text-stone-600">
+                其他推送渠道怎么填（ntfy / 飞书 / 企微 / Bark / webhook）
+              </summary>
+              <ul className="mt-2 space-y-1.5">
+                {EXAMPLES.map((item) => (
+                  <li key={item.kind} className="text-[11px] leading-5 text-stone-500">
+                    <span className="mr-1 text-stone-400">{item.kind}</span>
+                    {item.text}
+                  </li>
+                ))}
+                <li className="text-[11px] leading-5 text-stone-400">
+                  地址会被自动识别成对应渠道，填一个就行。注意：那个时间点运行 Dayline 的电脑得开着。
                 </li>
-              ))}
-            </ul>
-            <p className="mt-2 text-[11px] text-stone-400">
-              地址会被自动识别成对应渠道，填一个就行。注意：那个时间点运行 Dayline 的电脑得开着。
-            </p>
+              </ul>
+            </details>
+
+            <div className="mt-2 flex items-center justify-between rounded-lg border border-stone-200 px-2.5 py-2">
+              <div>
+                <p className="text-[12px] text-stone-700">提醒时播放提示音</p>
+                <p className="text-[11px] text-stone-400">两声柔和的短音，不用音频文件</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !soundEnabled;
+                  setSoundOn(next);
+                  setSoundEnabled(next);
+                  if (next) playChime();
+                }}
+                aria-pressed={soundEnabled}
+                className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${
+                  soundEnabled ? "bg-stone-900" : "bg-stone-200"
+                }`}
+              >
+                <span
+                  className={`h-4 w-4 rounded-full bg-white transition ${soundEnabled ? "translate-x-4" : ""}`}
+                />
+              </button>
+            </div>
           </section>
 
           <section className="rounded-xl border border-stone-200 p-3">
