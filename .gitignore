@@ -14,3 +14,5 @@ npm-debug.log*
 .tmp/
 .idea/
 schema_assistant-acl-report/
+
+docs/materials.zip
