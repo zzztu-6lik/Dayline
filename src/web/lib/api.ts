@@ -1,4 +1,4 @@
-import type {
+﻿import type {
   Candidate,
   ClassifyKind,
   ConflictChoice,
@@ -113,6 +113,8 @@ export interface SettingsPayload {
   llmModel?: string;
   llmApiKey?: string;
   clearLlmKey?: boolean;
+  journalDir?: string;
+  reminderChannel?: "desktop" | "push" | "both";
 }
 
 export interface StatsResponse {
@@ -183,6 +185,9 @@ export const api = {
       reminderLeft: number;
       sentToday: number;
     }>("/api/push/quota"),
+
+  testReminder: () =>
+    request<{ sent: boolean; reason?: string }>("/api/push/test-reminder", { method: "POST" }),
 
   notifyPending: () =>
     request<{

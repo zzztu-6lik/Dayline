@@ -257,9 +257,19 @@ export function SettingsModal({ onClose, onSaved }: Props) {
                   id="reminder-channel"
                   className="input h-7 w-40 shrink-0 text-[11px]"
                   value={settings.reminderChannel}
-                  onChange={(event) =>
-                    patch({ reminderChannel: event.target.value as "desktop" | "push" | "both" })
-                  }
+                  onChange={async (event) => {
+                    const value = event.target.value as "desktop" | "push" | "both";
+                    patch({ reminderChannel: value });
+                    setBusy(true);
+                    try {
+                      await api.saveSettings({ reminderChannel: value });
+                      setMessage({ tone: "ok", text: "提醒渠道已保存" });
+                    } catch (error) {
+                      setMessage({ tone: "err", text: (error as Error).message });
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
                 >
                   <option value="desktop">只弹电脑</option>
                   <option value="push">只发微信</option>
@@ -286,25 +296,26 @@ export function SettingsModal({ onClose, onSaved }: Props) {
                 <button
                   type="button"
                   className="btn btn-ghost h-7 px-2 text-[11px]"
-                  onClick={() => {
-                    if (!notifySupported()) {
-                      setMessage({ tone: "err", text: "这个浏览器不支持通知" });
-                      return;
-                    }
-                    if (Notification.permission !== "granted") {
-                      setMessage({ tone: "err", text: "先点左边的「允许桌面通知」" });
-                      return;
-                    }
-                    // 同时弹页面内黑卡片，让用户两条通道都看到
+                  disabled={busy}
+                  onClick={async () => {
                     window.dispatchEvent(new CustomEvent("dayline:test-reminder"));
-                    new Notification("Dayline · 测试通知", {
-                      body: "能看到这条，说明电脑端提醒这条路是通的。",
-                      tag: `test-${Date.now()}`,
-                    });
-                    setMessage({ tone: "ok", text: "已发出一条测试通知，看右下角" });
+                    setBusy(true);
+                    try {
+                      const result = await api.testReminder();
+                      setMessage({
+                        tone: result.sent ? "ok" : "err",
+                        text: result.sent
+                          ? "提醒已按当前渠道发出：电脑黑卡片 + 微信"
+                          : `只弹了电脑：${result.reason ?? "推送通道没发出去"}`,
+                      });
+                    } catch (error) {
+                      setMessage({ tone: "err", text: (error as Error).message });
+                    } finally {
+                      setBusy(false);
+                    }
                   }}
                 >
-                  发一条测试
+                  测试提醒
                 </button>
               </div>
               <p className="mt-1 text-[11px] leading-5 text-stone-400">

@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+﻿import { Hono } from "hono";
 import path from "node:path";
 import { DAY_MS, addDays, dayKeyOf, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate, ConflictChoice, EventDraft, EventStatus } from "../shared/types.ts";
@@ -7,7 +7,7 @@ import * as journal from "./journal.ts";
 import { listModelOptions, llmConfig, llmReady, resolveModel, testLlm } from "./llm.ts";
 import { lanAddress, lanEnabled } from "./net.ts";
 import * as notes from "./notes.ts";
-import { detectKind, normalizePushUrl } from "./push.ts";
+import { detectKind, normalizePushUrl, sendPush } from "./push.ts";
 import { pushQuota, recentReminders } from "./reminders.ts";
 import { runDigest } from "./scheduler.ts";
 import * as service from "./service.ts";
@@ -415,6 +415,16 @@ export function createApi() {
   app.post("/api/push/test", async (c) => {
     const result = await runDigest({ force: true, markSent: false });
     return c.json({ ok: result.sent, ...result }, result.sent ? 200 : 502);
+  });
+
+  /** 按当前渠道真发一条提醒（微信那条走真实通道，页面黑卡片由前端自己弹） */
+  app.post("/api/push/test-reminder", async (c) => {
+    const settings = getSettings();
+    const channel = settings.reminderChannel ?? "desktop";
+    if (channel === "desktop") return c.json({ ok: true, sent: false, reason: "当前渠道是「只弹电脑」" });
+    if (!settings.pushUrl) return c.json({ ok: true, sent: false, reason: "还没有填推送地址" });
+    const result = await sendPush(settings.pushUrl, "5 分钟后：测试提醒", "这是一条来自 Dayline 的测试提醒");
+    return c.json({ ok: true, sent: result.ok, reason: result.ok ? "已发到微信" : (result.error ?? `HTTP ${result.status ?? 0}`) });
   });
 
   app.get("/api/push/quota", (c) => c.json({ ok: true, ...pushQuota() }));
