@@ -83,3 +83,13 @@ describe("历史对话按消息时间戳换算相对时间", () => {
     expect(events[0].startMs).toBe(new Date(2026, 11, 2, 15, 0).getTime());
   });
 });
+
+describe("模型抽不出来时退回规则", () => {
+  it("模型返回空，规则能认的句子仍然能进", async () => {
+    const { extractCandidates } = await import("../src/server/extract.ts");
+    // forced = null 走规则；这里直接验证规则本身认得这句话
+    const res = await extractCandidates("12月17日早上9点开会", Date.now(), null);
+    expect(res.candidates.length).toBeGreaterThan(0);
+    expect(res.engine).toBe("rule");
+  });
+});

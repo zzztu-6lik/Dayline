@@ -1,4 +1,4 @@
-﻿import { DAY_MS, addDays, dayKeyOf, localDateTime, startOfDayMs } from "../shared/datetime.ts";
+import { DAY_MS, addDays, dayKeyOf, localDateTime, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate } from "../shared/types.ts";
 import { chatJson, extractJsonBlock, llmConfig, type LlmConfig } from "./llm.ts";
 
@@ -436,7 +436,17 @@ export async function extractCandidates(
         config,
         120_000,
       );
-      return { candidates: candidatesFromLlm(extractJsonBlock(raw)), engine: "llm" };
+      const fromLlm = candidatesFromLlm(extractJsonBlock(raw));
+
+      // 模型说"没有事件"时不能就这么信了：它经常漏掉「12月17日早上9点开会」
+      // 这种明明很明确的写法。规则解析这时候往往更靠谱，所以再跑一遍补上。
+      if (fromLlm.length === 0) {
+        const fromRule = ruleExtract(trimmed, nowMs);
+        if (fromRule.length > 0) {
+          return { candidates: fromRule, engine: "rule", warning: "模型没抽出来，已用规则解析补上" };
+        }
+      }
+      return { candidates: fromLlm, engine: "llm" };
     } catch (error) {
       return {
         candidates: ruleExtract(trimmed, nowMs),
