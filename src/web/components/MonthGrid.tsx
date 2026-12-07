@@ -153,7 +153,7 @@ export function MonthGrid({
           return (
             <div
               key={weekIndex}
-              style={{ animationDelay: `${weekIndex * 30}ms` }}
+              style={{ animationDelay: `${weekIndex * 55}ms` }}
               className={`group/week relative min-h-0 ${open ? "" : "overflow-hidden"} ${
                 focused === null ? (direction > 0 ? "month-row-next" : "month-row-prev") : ""
               }`}

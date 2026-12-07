@@ -304,14 +304,14 @@ function DayColumn({
                 onPointerDown={(native) => onPointerDown(native, event, "start")}
                 onPointerMove={onPointerMove}
                 onPointerUp={(native) => onPointerUp(native)}
-                className="absolute inset-x-0 top-0 z-10 h-1.5 cursor-ns-resize rounded-t hover:bg-stone-900/25"
+                className="absolute inset-x-0 top-0 z-10 h-1 cursor-ns-resize rounded-t hover:bg-stone-900/30"
               />
               <span
                 role="presentation"
                 onPointerDown={(native) => onPointerDown(native, event, "end")}
                 onPointerMove={onPointerMove}
                 onPointerUp={(native) => onPointerUp(native)}
-                className="absolute inset-x-0 bottom-0 z-10 h-1.5 cursor-ns-resize rounded-b hover:bg-stone-900/25"
+                className="absolute inset-x-0 bottom-0 z-10 h-1 cursor-ns-resize rounded-b hover:bg-stone-900/30"
               />
               <span className="block truncate font-medium" style={{ minHeight: 0 }}>
                 {event.title}

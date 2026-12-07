@@ -89,9 +89,9 @@
 }
 
 .month-row-next {
-  animation: month-row-up 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: month-row-up 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .month-row-prev {
-  animation: month-row-down 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: month-row-down 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
