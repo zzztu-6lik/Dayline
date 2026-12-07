@@ -20,6 +20,8 @@ interface Props {
   onAddAt: (dayMs: number, hour: number) => void;
   onMoveEvent: (event: DaylineEvent, startMs: number, endMs: number) => void;
   onOpenEvent: (event: DaylineEvent) => void;
+  /** 滚轮翻月：1 = 下一月，-1 = 上一月 */
+  onShiftMonth: (delta: number) => void;
 }
 
 const MAX_CHIPS = 3;
@@ -33,20 +35,44 @@ export function MonthGrid({
   onAddAt,
   onMoveEvent,
   onOpenEvent,
+  onShiftMonth,
 }: Props) {
   const grid = monthMatrix(cursorMs);
   const todayKey = dayKeyOf(Date.now());
   const month = new Date(cursorMs).getMonth();
   const [openWeek, setOpenWeek] = useState<number | null>(null);
   const cursorRef = useRef(cursorMs);
+  /** 翻页方向：1 = 下一月（往上错峰进场），-1 = 上一月 */
+  const [direction, setDirection] = useState(1);
+  const monthKey = `${new Date(cursorMs).getFullYear()}-${month}`;
 
-  // 换月就收起（首次挂载不算换月）
+  // 换月就收起（首次挂载不算换月），并记下往哪个方向翻的
   useEffect(() => {
     if (cursorRef.current !== cursorMs) {
+      setDirection(cursorMs > cursorRef.current ? 1 : -1);
       cursorRef.current = cursorMs;
       setOpenWeek(null);
     }
   }, [cursorMs]);
+
+  // 滚轮翻月：只在鼠标位于日历卡片内时接管，300ms 内只翻一次
+  const cardRef = useRef<HTMLDivElement>(null);
+  const wheelLock = useRef(0);
+  useEffect(() => {
+    const element = cardRef.current;
+    if (!element) return;
+    const onWheel = (native: WheelEvent) => {
+      if (openWeek !== null) return; // 展开时滚轮不翻月
+      if (Math.abs(native.deltaY) < 8) return;
+      const now = Date.now();
+      native.preventDefault();
+      if (now - wheelLock.current < 300) return;
+      wheelLock.current = now;
+      onShiftMonth(native.deltaY > 0 ? 1 : -1);
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  }, [openWeek, onShiftMonth]);
 
   const byDay = new Map<string, DaylineEvent[]>();
   for (const event of events) {
@@ -72,6 +98,7 @@ export function MonthGrid({
   return (
     <div className="relative">
       <div
+        ref={cardRef}
         className="overflow-hidden rounded-2xl border border-stone-200 bg-white transition-[height] duration-300 ease-out"
         style={{ height: focused === null ? 576 : "calc(100vh - 210px)" }}
       >
@@ -114,6 +141,7 @@ export function MonthGrid({
 
       {/* 行高用 fr 动画：展开那行吃掉其他五行的空间 */}
       <div
+        key={monthKey}
         className="grid transition-[grid-template-rows] duration-300 ease-out"
         style={{
           gridTemplateRows: rows,
@@ -125,7 +153,10 @@ export function MonthGrid({
           return (
             <div
               key={weekIndex}
-              className={`group/week relative min-h-0 ${open ? "" : "overflow-hidden"}`}
+              style={{ animationDelay: `${weekIndex * 30}ms` }}
+              className={`group/week relative min-h-0 ${open ? "" : "overflow-hidden"} ${
+                focused === null ? (direction > 0 ? "month-row-next" : "month-row-prev") : ""
+              }`}
             >
               {open ? (
                 <WeekExpanded

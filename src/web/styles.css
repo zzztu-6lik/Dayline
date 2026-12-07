@@ -63,3 +63,35 @@
 .animate-in {
   animation: dayline-in 0.16s ease-out;
 }
+
+/* 换月：六行周错峰就位，每行晚 30ms。
+   方向跟着翻页方向——下一月从下往上，上一月从上往下 */
+@keyframes month-row-down {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes month-row-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.month-row-next {
+  animation: month-row-up 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.month-row-prev {
+  animation: month-row-down 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}

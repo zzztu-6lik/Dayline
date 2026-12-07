@@ -436,6 +436,7 @@ export default function App() {
               onAddEvent={(dayMs) => setModal({ kind: "event", dayMs })}
               onAddAt={(dayMs, hour) => setModal({ kind: "event", startMs: dayMs + hour * 3_600_000 })}
               onMoveEvent={moveEvent}
+              onShiftMonth={(delta) => setCursor(addMonths(cursor, delta))}
               onOpenEvent={(event) => setModal({ kind: "event", event })}
             />
             <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-stone-400">
