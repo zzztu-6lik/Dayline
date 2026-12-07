@@ -174,16 +174,16 @@ function DayColumn({
         onClick={() => onSelectDay(dayMs)}
         className="flex h-6 shrink-0 items-center gap-1 px-1 text-left hover:bg-stone-50"
       >
-        <span className="text-[10px] text-stone-400">{WEEKDAYS[(date.getDay() + 6) % 7]}</span>
+        <span className="text-[11px] text-stone-400">{WEEKDAYS[(date.getDay() + 6) % 7]}</span>
         <span
-          className={`rounded px-1 text-[11px] font-medium tabular-nums ${
+          className={`rounded px-1 text-[12px] font-medium tabular-nums ${
             isToday ? "bg-stone-900 text-white" : "text-stone-600"
           }`}
         >
           {date.getDate()}
         </span>
         {allDayEvents.length ? (
-          <span className="ml-auto truncate text-[9px] text-stone-400">{allDayEvents.length} 件全天</span>
+          <span className="ml-auto truncate text-[10px] text-stone-400">{allDayEvents.length} 件全天</span>
         ) : null}
       </button>
 
@@ -194,13 +194,13 @@ function DayColumn({
             type="button"
             onClick={() => onOpenEvent(event)}
             title={event.title}
-            className="truncate rounded bg-stone-100 px-1 text-[9px] text-stone-600 hover:bg-stone-200"
+            className="truncate rounded bg-stone-100 px-1 text-[10px] text-stone-600 hover:bg-stone-200"
           >
             {event.title}
           </button>
         ))}
         {allDayEvents.length > 2 ? (
-          <span className="text-[9px] text-stone-400">+{allDayEvents.length - 2}</span>
+          <span className="text-[10px] text-stone-400">+{allDayEvents.length - 2}</span>
         ) : null}
       </div>
 
@@ -219,7 +219,7 @@ function DayColumn({
                 aria-label={`${hour}:00 加一件事`}
                 title={`${hour}:00 加一件事`}
                 onClick={() => onAddAt(dayMs, hour)}
-                className="absolute left-0.5 top-1/2 hidden h-4 w-4 -translate-y-1/2 items-center justify-center rounded-full bg-stone-900 text-[10px] leading-none text-white opacity-90 shadow group-hover/hour:flex"
+                className="absolute left-0.5 top-1/2 hidden h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-stone-900 text-[12px] leading-none text-white opacity-90 shadow group-hover/hour:flex"
               >
                 +
               </button>
@@ -285,7 +285,7 @@ function DayColumn({
               title={`${fmtTime(event.startMs)}–${fmtTime(event.endMs)} ${event.title}${
                 event.notes ? `\n${event.notes}` : ""
               }\n拖动可以改时间`}
-              className={`group/block absolute inset-x-0.5 overflow-hidden rounded border-l-2 px-1 text-left text-[9px] leading-[1.15] ${BLOCK_TONE[event.tags[0] ?? "生活"] ?? BLOCK_TONE["生活"]} ${
+              className={`group/block absolute inset-x-0.5 overflow-hidden rounded border-l-2 px-1.5 text-left text-[11px] leading-[1.2] ${BLOCK_TONE[event.tags[0] ?? "生活"] ?? BLOCK_TONE["生活"]} ${
                 lifting
                   ? "cursor-grabbing opacity-30"
                   : preview
@@ -332,7 +332,7 @@ function DayColumn({
           className="pointer-events-none fixed z-50 w-[160px] rounded-lg border border-stone-700 bg-stone-900/95 px-2 py-1.5 text-white shadow-2xl"
           style={{ left: dragState.x + 14, top: dragState.y - 18 }}
         >
-          <p className="text-[10px] font-medium text-amber-300">
+          <p className="text-[11px] font-medium text-amber-300">
             {dragState.mode === "move"
               ? `${WEEKDAYS[(new Date(dragState.targetDayMs).getDay() + 6) % 7]} ${fmtTime(
                   startOfDayMs(dragState.targetDayMs) +
@@ -353,7 +353,7 @@ function DayColumn({
                     ),
                   )}`}
           </p>
-          <p className="mt-0.5 truncate text-[11px]">
+          <p className="mt-0.5 truncate text-[12px]">
             {timedEvents.find((e) => e.id === dragState.id)?.title ?? ""}
           </p>
         </div>
@@ -383,7 +383,7 @@ export function WeekExpanded({ weekDays, byDay, onOpenEvent, onAddAt, onSelectDa
           {Array.from({ length: HOURS }, (_, i) => (
             <div
               key={i}
-              className="absolute right-1 -translate-y-1/2 text-[9px] tabular-nums text-stone-400"
+              className="absolute right-1 -translate-y-1/2 text-[10px] tabular-nums text-stone-400"
               style={{ top: `${(i / HOURS) * 100}%` }}
             >
               {String(DAY_START_HOUR + i).padStart(2, "0")}

@@ -108,7 +108,7 @@ export function MonthGrid({
           {WEEKDAYS.map((label, index) => (
             <div
               key={label}
-              className={`flex items-center justify-center text-[11px] font-medium tracking-wide ${
+              className={`flex items-center justify-center text-[12px] font-medium tracking-wide ${
                 index >= 5 ? "text-stone-400" : "text-stone-500"
               }`}
             >
@@ -118,7 +118,7 @@ export function MonthGrid({
         </div>
       ) : (
         <div className="flex h-9 items-center justify-between border-b border-stone-200 bg-stone-50 px-3">
-          <p className="text-[11px] text-stone-500">
+          <p className="text-[12px] text-stone-500">
             {(() => {
               const first = new Date(weeks[focused][0]);
               const last = new Date(weeks[focused][6]);
@@ -194,8 +194,8 @@ export function MonthGrid({
                             <span
                               className={
                                 isToday
-                                  ? "flex h-6 min-w-6 items-center justify-center rounded-full bg-stone-900 px-1.5 text-[11px] font-semibold text-white"
-                                  : `px-1 text-[11px] font-medium tabular-nums ${
+                                  ? "flex h-6 min-w-6 items-center justify-center rounded-full bg-stone-900 px-1.5 text-[12px] font-semibold text-white"
+                                  : `px-1 text-[12px] font-medium tabular-nums ${
                                       inMonth ? "text-stone-500" : "text-stone-300"
                                     }`
                               }
@@ -240,7 +240,7 @@ export function MonthGrid({
                               </button>
                             ))}
                             {dayEvents.length > MAX_CHIPS ? (
-                              <div className="px-1.5 text-[11px] text-stone-400">
+                              <div className="px-1.5 text-[12px] text-stone-400">
                                 +{dayEvents.length - MAX_CHIPS} 个
                               </div>
                             ) : null}
