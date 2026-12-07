@@ -18,7 +18,7 @@ import { SearchBox } from "./components/SearchBox.tsx";
 import { MonthPicker } from "./components/MonthPicker.tsx";
 
 type ModalState =
-  | { kind: "event"; event?: DaylineEvent; dayMs?: number; startMs?: number }
+  | { kind: "event"; event?: DaylineEvent; dayMs?: number; startMs?: number; draft?: { title: string; startMs: number; endMs: number; allDay: boolean; notes: string; tags: string[] }; discardPending?: string }
   | { kind: "import" }
   | { kind: "pending" }
   | { kind: "mcp" }
@@ -49,6 +49,7 @@ export default function App() {
     notifyPermission(),
   );
   const [reminders, setReminders] = useState<{ id: string; title: string; line: string }[]>([]);
+  const currentDiscardPending = useRef<string | null>(null);
   const toastTimer = useRef<number | null>(null);
 
   // 手机上打开时服务端会 401，这里接住并弹访问码
@@ -156,7 +157,13 @@ export default function App() {
         notify(`已按重复规则写入 ${res.seriesCreated} 次`);
       } else if (res.kind === "conflict" && !res.pendingId) {
         // 重复日程被整条拦下：有某几次会撞上已有安排
-        notify(`有 ${res.conflictStarts?.length ?? 0} 次会撞上已有安排，整条没写入`, "warn");
+        notify(
+          `有 ${res.conflictStarts?.length ?? 0} 次会撞上已有安排（${(res.conflictStarts ?? [])
+            .slice(0, 3)
+            .map((ms) => new Date(ms).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }))
+            .join("、")}${(res.conflictStarts?.length ?? 0) > 3 ? "…" : ""}），整条没写入`,
+          "warn",
+        );
       } else if (res.kind === "conflict") {
         notify(`「${draft.title}」和已有安排撞了，已放进待定`, "warn");
       } else if (res.kind === "similar") {
@@ -166,6 +173,10 @@ export default function App() {
       } else {
         notify(res.kind === "merged" ? "已并入当天" : "已加入日历");
       }
+    }
+    if (currentDiscardPending.current) {
+      await api.resolve(currentDiscardPending.current, "discard").catch(() => {});
+      currentDiscardPending.current = null;
     }
     setModal(null);
     await refresh();
@@ -482,6 +493,7 @@ export default function App() {
           event={modal.event}
           dayMs={modal.dayMs}
           startMs={modal.startMs}
+          draft={modal.draft}
           onClose={() => setModal(null)}
           onSubmit={submitEvent}
           onDelete={deleteEvent}
@@ -517,6 +529,20 @@ export default function App() {
           pending={pending}
           onClose={() => setModal(null)}
           onResolve={resolve}
+          onEdit={(item) => {
+            currentDiscardPending.current = item.id;
+            setModal({
+              kind: "event",
+              draft: {
+                title: item.incoming.title,
+                startMs: item.incoming.startMs,
+                endMs: item.incoming.endMs ?? item.incoming.startMs + 3_600_000,
+                allDay: Boolean(item.incoming.allDay),
+                notes: item.incoming.notes ?? '',
+                tags: item.incoming.tags ?? [],
+              },
+            });
+          }}
         />
       ) : null}
 

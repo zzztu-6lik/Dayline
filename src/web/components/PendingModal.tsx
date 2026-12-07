@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import type { ConflictChoice, PendingItem } from "../../shared/types.ts";
 import { dateLabel, fmtTime } from "../../shared/datetime.ts";
 import { Modal } from "./Modal.tsx";
@@ -7,9 +7,11 @@ interface Props {
   pending: PendingItem[];
   onClose: () => void;
   onResolve: (id: string, choice: ConflictChoice) => Promise<void>;
+  /** 改个时间再加：把这条待定带进事件弹窗预填 */
+  onEdit: (item: PendingItem) => void;
 }
 
-export function PendingModal({ pending, onClose, onResolve }: Props) {
+export function PendingModal({ pending, onClose, onResolve, onEdit }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const handle = async (id: string, choice: ConflictChoice) => {
@@ -92,6 +94,14 @@ export function PendingModal({ pending, onClose, onResolve }: Props) {
                     onClick={() => void handle(item.id, "replace")}
                   >
                     {similar ? "是同一件事，换掉旧的" : "替换原来的"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === item.id}
+                    className="btn btn-outline h-7 px-2.5 text-[11px]"
+                    onClick={() => onEdit(item)}
+                  >
+                    改时间再加
                   </button>
                   <button
                     type="button"

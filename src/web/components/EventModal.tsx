@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import type { DaylineEvent, EventDraft } from "../../shared/types.ts";
 import { dayKeyOf, fmtTime, localDateTime, startOfDayMs } from "../../shared/datetime.ts";
 import { REMIND_MINUTES } from "../../shared/reminder.ts";
@@ -18,6 +18,8 @@ interface Props {
   onDelete?: (id: string) => Promise<void>;
   onOpenNote?: (event: DaylineEvent) => void;
   onStopSeries?: (seriesId: string) => void;
+  /** 从待定项「改个时间再加」带进来的预填内容 */
+  draft?: { title: string; startMs: number; endMs: number; allDay: boolean; notes: string; tags: string[] };
 }
 
 function defaultStartMs(dayMs: number): number {
@@ -41,17 +43,18 @@ export function EventModal({
   onDelete,
   onOpenNote,
   onStopSeries,
+  draft,
 }: Props) {
-  const baseDay = event ? event.startMs : (startMs ?? defaultStartMs(dayMs ?? Date.now()));
-  const [title, setTitle] = useState(event?.title ?? "");
-  const [allDay, setAllDay] = useState(event?.allDay ?? false);
+  const baseDay = event ? event.startMs : (draft?.startMs ?? startMs ?? defaultStartMs(dayMs ?? Date.now()));
+  const [title, setTitle] = useState(event?.title ?? draft?.title ?? "");
+  const [allDay, setAllDay] = useState(event?.allDay ?? draft?.allDay ?? false);
   const [dateVal, setDateVal] = useState(dayKeyOf(baseDay));
   const [startTime, setStartTime] = useState(fmtTime(baseDay));
   const [endTime, setEndTime] = useState(
-    fmtTime(event ? event.endMs : baseDay + 60 * 60 * 1000),
+    fmtTime(event ? event.endMs : (draft?.endMs ?? baseDay + 60 * 60 * 1000)),
   );
   const [category, setCategory] = useState<Category>(event ? categoryOf(event) : "job");
-  const [notes, setNotes] = useState(event?.notes ?? "");
+  const [notes, setNotes] = useState(event?.notes ?? draft?.notes ?? "");
   const [repeat, setRepeat] = useState<RepeatRule | "none">("none");
   const [remind, setRemind] = useState<number | null>(event?.remindBeforeMin ?? null);
   const [quotaLeft, setQuotaLeft] = useState<number | null>(null);
