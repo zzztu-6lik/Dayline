@@ -1,4 +1,4 @@
-import { DAY_MS, addDays, dayKeyOf, localDateTime, startOfDayMs } from "../shared/datetime.ts";
+﻿import { DAY_MS, addDays, dayKeyOf, localDateTime, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate } from "../shared/types.ts";
 import { chatJson, extractJsonBlock, llmConfig, type LlmConfig } from "./llm.ts";
 
@@ -328,7 +328,8 @@ const SYSTEM_PROMPT = `你是一个日程抽取器。输入是一段人与 AI �
 只输出 JSON，格式为 {"events":[{"title":"","date":"YYYY-MM-DD","start":"HH:mm 或 null","end":"HH:mm 或 null","all_day":false,"evidence":"原文那一行"}]}。
 规则：
 1. 只抽取「要做的事」，不要抽取闲聊、建议、假设。
-2. 必须能推出具体日期；推不出日期就不要输出。
+2. 必须能推出具体日期；推不出日期就不要输出，**绝对不要用"今天"当默认日期**。
+   如果整段材料里没有任何日期或时间词（比如一份学习笔记），返回 {"events":[]}。
 3. 用户说「明天」「周五」这类相对时间，请以**下面给出的那个基准日**换算成绝对日期。
 4. title 要短，动词开头，例如「投递字节跳动实习」「复习第三章」。
 5. 没有具体时刻就设 all_day 为 true，start 为 null。
@@ -351,6 +352,10 @@ ${text.slice(0, 12_000)}
 ---`;
 }
 
+/** 原文里有没有日期/时间痕迹：有才可能是真事件 */
+const DATE_HINT =
+  /(\d{1,2}\s*[月./-]\s*\d{1,2})|(\d{4}-\d{2}-\d{2})|(周|星期|礼拜)[一二三四五六日天]|(今|明|后|昨|前)天|(下|本|这)(个)?(周|月)|(上|下)午|(今|明)晚|(\d{1,2}\s*[:：]\s*\d{2})/;
+
 function candidatesFromLlm(raw: unknown): Candidate[] {
   const events = (raw as { events?: unknown })?.events;
   if (!Array.isArray(events)) return [];
@@ -360,6 +365,11 @@ function candidatesFromLlm(raw: unknown): Candidate[] {
     const title = typeof e.title === "string" ? e.title.trim() : "";
     const date = typeof e.date === "string" ? e.date : "";
     if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+
+    // 模型有时会把"今天"当默认日期硬塞进来。原文里要是连个日期/时间痕迹都没有，
+    // 就认定它是编的，直接丢掉——学习笔记这类材料最容易踩这个坑。
+    const evidence = typeof e.evidence === "string" ? e.evidence : "";
+    if (evidence && !DATE_HINT.test(evidence)) continue;
     const start = typeof e.start === "string" && /^\d{1,2}:\d{2}$/.test(e.start) ? e.start : null;
     const end = typeof e.end === "string" && /^\d{1,2}:\d{2}$/.test(e.end) ? e.end : null;
     const allDay = !start;

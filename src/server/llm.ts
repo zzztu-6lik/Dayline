@@ -1,4 +1,4 @@
-import { getSettings } from "./settings.ts";
+﻿import { getSettings } from "./settings.ts";
 
 export interface LlmConfig {
   baseUrl: string;
@@ -87,7 +87,7 @@ export async function listModelOptions(): Promise<ModelOption[]> {
   ];
 
   const config = llmConfig();
-  if (config) options.push({ id: "config", label: `${config.model}（当前设置）`, kind: "config" });
+  if (config) options.push({ id: "config", label: `当前设置：${config.model}${isLocalEndpoint(config.baseUrl) ? "（本地）" : "（云端 API）"}`, kind: "config" });
 
   const base = await localBase();
   if (base) {

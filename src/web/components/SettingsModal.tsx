@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { detectKind, isAcceptablePushInput, type PushKind } from "../../shared/push.ts";
 import { api, authHeaders, type Settings } from "../lib/api";
 import { askNotifyPermission, notifyPermission, notifySupported } from "../lib/notify.ts";
@@ -121,6 +121,9 @@ export function SettingsModal({ onClose, onSaved }: Props) {
       pushTime: settings.pushTime,
       llmBaseUrl: settings.llmBaseUrl,
       llmModel: settings.llmModel,
+      // 这两项之前漏了，改完点保存会被服务端的旧值覆盖
+      journalDir: settings.journalDir,
+      reminderChannel: settings.reminderChannel,
       // 密钥框留空 = 不修改，避免每次保存都把已存的密钥清掉
       ...(apiKeyDraft.trim() ? { llmApiKey: apiKeyDraft.trim() } : {}),
     });
