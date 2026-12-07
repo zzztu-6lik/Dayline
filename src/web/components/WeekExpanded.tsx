@@ -47,6 +47,7 @@ function DayColumn({
   const rulerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     id: string;
+    startX: number;
     startY: number;
     origStart: number;
     origEnd: number;
@@ -58,6 +59,9 @@ function DayColumn({
     minutes: number;
     pxPerHour: number;
     targetDayMs: number;
+    /** 鼠标的视口坐标，幽灵卡跟着它走 */
+    x: number;
+    y: number;
   } | null>(null);
 
   /** 鼠标横坐标落在哪一列，返回那天的 dayMs */
@@ -74,6 +78,7 @@ function DayColumn({
     if (!ruler || native.button !== 0) return;
     dragRef.current = {
       id: event.id,
+      startX: native.clientX,
       startY: native.clientY,
       origStart: event.startMs,
       origEnd: event.endMs,
@@ -87,23 +92,19 @@ function DayColumn({
     const drag = dragRef.current;
     if (!drag) return;
     const dy = native.clientY - drag.startY;
-    if (Math.abs(dy) < 4) return;
+    if (Math.abs(dy) < 4 && Math.abs(native.clientX - drag.startX) < 4) return;
     dragged.current = true;
     const rawMinutes = (dy / drag.pxPerHour) * 60;
     const minutes = Math.round(rawMinutes / SNAP_MINUTES) * SNAP_MINUTES;
-    setDragState((current) =>
-      current &&
-      current.id === drag.id &&
-      current.minutes === minutes &&
-      current.targetDayMs === dayAt(native.clientX)
-        ? current
-        : {
-            id: drag.id,
-            minutes,
-            pxPerHour: drag.pxPerHour,
-            targetDayMs: dayAt(native.clientX),
-          },
-    );
+    const targetDayMs = dayAt(native.clientX);
+    setDragState({
+      id: drag.id,
+      minutes,
+      pxPerHour: drag.pxPerHour,
+      targetDayMs,
+      x: native.clientX,
+      y: native.clientY,
+    });
   };
 
   const onPointerUp = (native: React.PointerEvent) => {
@@ -193,11 +194,9 @@ function DayColumn({
           const top = ((startDecimal - DAY_START_HOUR) / HOURS) * 100;
           const hours = Math.max(0.25, (event.endMs - event.startMs) / 3_600_000);
           const height = (hours / HOURS) * 100;
-          // 拖动中的位移直接加在 top 上——和定位用同一套百分比坐标，
-          // 不会因为 transform 的参照物不同而"看起来没动"
-          const moving = dragState?.id === event.id ? dragState : null;
-          const shift = moving ? (moving.minutes / 60 / HOURS) * 100 : 0;
-          const topPct = Math.max(0, Math.min(97, top + shift));
+          // 拖动中被拿起的那一条留在原地变淡，真正跟手的是下面的幽灵卡
+          const moving = dragState?.id === event.id;
+          const topPct = Math.max(0, Math.min(97, top));
           return (
             <button
               key={event.id}
@@ -216,8 +215,8 @@ function DayColumn({
                 event.notes ? `\n${event.notes}` : ""
               }\n拖动可以改时间`}
               className={`absolute inset-x-0.5 overflow-hidden rounded border-l-2 px-1 text-left text-[9px] leading-[1.15] ${BLOCK_TONE[event.tags[0] ?? "生活"] ?? BLOCK_TONE["生活"]} ${
-                dragState?.id === event.id
-                  ? "z-20 cursor-grabbing shadow-lg ring-2 ring-stone-900/40"
+                moving
+                  ? "cursor-grabbing opacity-30"
                   : "transition hover:brightness-95"
               }`}
               style={{
@@ -226,12 +225,6 @@ function DayColumn({
                 touchAction: "none",
               }}
             >
-              {dragState?.id === event.id ? (
-                <span className="absolute inset-x-0 top-0 z-10 bg-stone-900/90 px-1 py-0.5 text-center text-[9px] font-medium text-white">
-                  {WEEKDAYS[(new Date(dragState.targetDayMs).getDay() + 6) % 7]}{" "}
-                  {fmtTime(event.startMs + dragState.minutes * 60_000)}
-                </span>
-              ) : null}
               <span className="block truncate font-medium" style={{ minHeight: 0 }}>
                 {event.title}
               </span>
@@ -244,6 +237,27 @@ function DayColumn({
           );
         })}
       </div>
+
+      {/* 幽灵卡：跟着鼠标走，横向纵向都能看到落点 */}
+      {dragState ? (
+        <div
+          className="pointer-events-none fixed z-50 w-[150px] rounded-lg border border-stone-700 bg-stone-900/95 px-2 py-1.5 text-white shadow-2xl"
+          style={{ left: dragState.x + 14, top: dragState.y - 18 }}
+        >
+          <p className="text-[10px] font-medium text-amber-300">
+            {WEEKDAYS[(new Date(dragState.targetDayMs).getDay() + 6) % 7]}{" "}
+            {fmtTime(
+              startOfDayMs(dragState.targetDayMs) +
+                (timedEvents.find((e) => e.id === dragState.id)?.startMs ?? dayMs) -
+                startOfDayMs(dayMs) +
+                dragState.minutes * 60_000,
+            )}
+          </p>
+          <p className="mt-0.5 truncate text-[11px]">
+            {timedEvents.find((e) => e.id === dragState.id)?.title ?? ""}
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 }
