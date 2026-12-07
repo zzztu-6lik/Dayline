@@ -9,6 +9,7 @@ import { DayPanel } from "./components/DayPanel.tsx";
 import { EventModal } from "./components/EventModal.tsx";
 import { ImportModal } from "./components/ImportModal.tsx";
 import { PendingModal } from "./components/PendingModal.tsx";
+import { PendingPanel } from "./components/PendingPanel.tsx";
 import { McpModal } from "./components/McpModal.tsx";
 import { SettingsModal } from "./components/SettingsModal.tsx";
 import { NoteModal } from "./components/NoteModal.tsx";
@@ -483,6 +484,24 @@ export default function App() {
               onOpen={(event) => setModal({ kind: "event", event })}
               onToggle={(event) => void toggleEvent(event)}
               onOpenNote={(event) => setModal({ kind: "note", event })}
+            />
+            <PendingPanel
+              pending={pending}
+              onResolve={resolve}
+              onEdit={(item) => {
+                currentDiscardPending.current = item.id;
+                setModal({
+                  kind: "event",
+                  draft: {
+                    title: item.incoming.title,
+                    startMs: item.incoming.startMs,
+                    endMs: item.incoming.endMs ?? item.incoming.startMs + 3_600_000,
+                    allDay: Boolean(item.incoming.allDay),
+                    notes: item.incoming.notes ?? "",
+                    tags: item.incoming.tags ?? [],
+                  },
+                });
+              }}
             />
           </div>
         </div>
