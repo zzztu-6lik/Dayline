@@ -333,7 +333,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setModal({ kind: "pending" })}
-                className="chip border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                className="chip shrink-0 whitespace-nowrap border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                 待定 {pending.length}
@@ -342,7 +342,7 @@ export default function App() {
             {notifyState === "default" ? (
               <button
                 type="button"
-                className="chip border border-stone-300 bg-white text-stone-600 hover:border-stone-900 hover:text-stone-900"
+                className="chip hidden shrink-0 whitespace-nowrap border border-stone-300 bg-white text-stone-600 hover:border-stone-900 hover:text-stone-900 sm:inline-flex"
                 onClick={async () => {
                   const ok = await askNotifyPermission();
                   setNotifyState(ok ? "granted" : notifyPermission());
@@ -359,19 +359,19 @@ export default function App() {
                 setModal({ kind: "event", event });
               }}
             />
-            <button type="button" className="btn btn-ghost text-[13px]" onClick={() => setModal({ kind: "mcp" })}>
+            <button type="button" className="btn btn-ghost shrink-0 whitespace-nowrap text-[13px]" onClick={() => setModal({ kind: "mcp" })}>
               接入 AI
             </button>
             <button
               type="button"
-              className="btn btn-ghost text-[13px]"
+              className="btn btn-ghost shrink-0 whitespace-nowrap text-[13px]"
               onClick={() => setModal({ kind: "stats" })}
             >
               统计
             </button>
             <button
               type="button"
-              className="btn btn-ghost text-[13px]"
+              className="btn btn-ghost shrink-0 whitespace-nowrap text-[13px]"
               onClick={() => setModal({ kind: "settings" })}
             >
               设置

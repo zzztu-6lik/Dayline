@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import type { ConflictChoice, PendingItem } from "../../shared/types.ts";
 import { dateLabel, fmtTime } from "../../shared/datetime.ts";
 
@@ -27,7 +27,7 @@ export function PendingPanel({ pending, onResolve, onEdit }: Props) {
   };
 
   return (
-    <section className="card mt-4 p-3">
+    <section className="card mt-5 p-3 shadow-sm">
       <div className="flex items-center gap-2">
         <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
         <p className="text-[12px] font-medium text-stone-800">待定 {pending.length}</p>
