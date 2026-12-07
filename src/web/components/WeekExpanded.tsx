@@ -1,4 +1,4 @@
-﻿import { useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { WEEKDAYS, dayKeyOf, fmtTime, startOfDayMs } from "../../shared/datetime.ts";
 import type { DaylineEvent } from "../../shared/types.ts";
 
@@ -193,6 +193,11 @@ function DayColumn({
           const top = ((startDecimal - DAY_START_HOUR) / HOURS) * 100;
           const hours = Math.max(0.25, (event.endMs - event.startMs) / 3_600_000);
           const height = (hours / HOURS) * 100;
+          // 拖动中的位移直接加在 top 上——和定位用同一套百分比坐标，
+          // 不会因为 transform 的参照物不同而"看起来没动"
+          const moving = dragState?.id === event.id ? dragState : null;
+          const shift = moving ? (moving.minutes / 60 / HOURS) * 100 : 0;
+          const topPct = Math.max(0, Math.min(97, top + shift));
           return (
             <button
               key={event.id}
@@ -216,13 +221,8 @@ function DayColumn({
                   : "transition hover:brightness-95"
               }`}
               style={{
-                top: `${Math.max(0, Math.min(97, top))}%`,
-                height: `max(18px, ${Math.min(100 - Math.max(0, top), height)}%)`,
-                // 位移必须用像素：百分比是相对色块自身高度，不是时间轴
-                transform:
-                  dragState?.id === event.id
-                    ? `translateY(${(dragState.minutes / 60) * dragState.pxPerHour}px)`
-                    : undefined,
+                top: `${topPct}%`,
+                height: `max(18px, ${Math.min(100 - topPct, height)}%)`,
                 touchAction: "none",
               }}
             >
