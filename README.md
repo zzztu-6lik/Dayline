@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 # Dayline
 
@@ -6,7 +6,7 @@
 
 你说「这周三下午三点投字节」，它真的排进日历、到点真的会响。
 
-[![CI](https://github.com/zzztu-6lik/dayline/actions/workflows/ci.yml/badge.svg)](https://github.com/zzztu-6lik/dayline/actions/workflows/ci.yml)
+[![CI](https://github.com/zzztu-6lik/Dayline/actions/workflows/ci.yml/badge.svg)](https://github.com/zzztu-6lik/Dayline/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A522.5-black.svg)](https://nodejs.org)
 [![Tests](https://img.shields.io/badge/tests-57%20passed-black.svg)](tests)
@@ -92,7 +92,7 @@ node src/cli.ts add --title "投递字节跳动" --date 2026-12-09 --start 15:00
 **前置**：Node.js **≥ 22.5**（用了内置 `node:sqlite`，推荐 24）。
 
 ```bash
-git clone https://github.com/zzztu-6lik/dayline.git
+git clone https://github.com/zzztu-6lik/Dayline.git
 cd dayline
 npm install          # 没有任何原生模块，不会让你装 Visual Studio
 npm run seed         # 可选：塞 6 条示例数据，先看效果

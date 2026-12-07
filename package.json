@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "dayline",
   "version": "0.3.0",
   "private": true,
@@ -16,11 +16,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zzztu-6lik/dayline.git"
+    "url": "git+https://github.com/zzztu-6lik/Dayline.git"
   },
-  "homepage": "https://github.com/zzztu-6lik/dayline#readme",
+  "homepage": "https://github.com/zzztu-6lik/Dayline#readme",
   "bugs": {
-    "url": "https://github.com/zzztu-6lik/dayline/issues"
+    "url": "https://github.com/zzztu-6lik/Dayline/issues"
   },
   "bin": {
     "dayline": "bin/dayline.mjs"
