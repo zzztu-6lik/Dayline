@@ -41,7 +41,9 @@ function DayColumn({ dayMs, events, onOpenEvent, onAddAt, onSelectDay, onMove }:
     pxPerHour: number;
   } | null>(null);
   const dragged = useRef(false);
-  const [dragState, setDragState] = useState<{ id: string; minutes: number } | null>(null);
+  const [dragState, setDragState] = useState<{ id: string; minutes: number; pxPerHour: number } | null>(
+    null,
+  );
 
   const onPointerDown = (native: React.PointerEvent, event: DaylineEvent) => {
     const ruler = rulerRef.current;
@@ -68,7 +70,7 @@ function DayColumn({ dayMs, events, onOpenEvent, onAddAt, onSelectDay, onMove }:
     setDragState((current) =>
       current && current.id === drag.id && current.minutes === minutes
         ? current
-        : { id: drag.id, minutes },
+        : { id: drag.id, minutes, pxPerHour: drag.pxPerHour },
     );
   };
 
@@ -173,19 +175,27 @@ function DayColumn({ dayMs, events, onOpenEvent, onAddAt, onSelectDay, onMove }:
               title={`${fmtTime(event.startMs)}–${fmtTime(event.endMs)} ${event.title}${
                 event.notes ? `\n${event.notes}` : ""
               }\n拖动可以改时间`}
-              className={`absolute inset-x-0.5 overflow-hidden rounded border-l-2 px-1 text-left text-[9px] leading-[1.15] transition hover:brightness-95 ${BLOCK_TONE[event.tags[0] ?? "生活"] ?? BLOCK_TONE["生活"]} ${
-                dragState?.id === event.id ? "z-20 shadow-lg ring-2 ring-stone-900/40" : ""
+              className={`absolute inset-x-0.5 overflow-hidden rounded border-l-2 px-1 text-left text-[9px] leading-[1.15] ${BLOCK_TONE[event.tags[0] ?? "生活"] ?? BLOCK_TONE["生活"]} ${
+                dragState?.id === event.id
+                  ? "z-20 cursor-grabbing shadow-lg ring-2 ring-stone-900/40"
+                  : "transition hover:brightness-95"
               }`}
               style={{
                 top: `${Math.max(0, Math.min(97, top))}%`,
                 height: `max(18px, ${Math.min(100 - Math.max(0, top), height)}%)`,
+                // 位移必须用像素：百分比是相对色块自身高度，不是时间轴
                 transform:
                   dragState?.id === event.id
-                    ? `translateY(${(dragState.minutes / 60 / HOURS) * 100}%)`
+                    ? `translateY(${(dragState.minutes / 60) * dragState.pxPerHour}px)`
                     : undefined,
                 touchAction: "none",
               }}
             >
+              {dragState?.id === event.id ? (
+                <span className="absolute inset-x-0 top-0 z-10 bg-stone-900/90 px-1 py-0.5 text-center text-[9px] font-medium text-white">
+                  {fmtTime(event.startMs + dragState.minutes * 60_000)}
+                </span>
+              ) : null}
               <span className="block truncate font-medium" style={{ minHeight: 0 }}>
                 {event.title}
               </span>
