@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+﻿import { useRef, useState } from "react";
 import { WEEKDAYS, dayKeyOf, fmtTime, startOfDayMs } from "../../shared/datetime.ts";
 import type { DaylineEvent } from "../../shared/types.ts";
 
@@ -168,7 +168,7 @@ function DayColumn({
   };
 
   return (
-    <div className="flex h-full min-w-0 flex-1 flex-col border-l border-stone-100">
+    <div className="flex h-full min-w-0 flex-1 flex-col border-l border-stone-300">
       <button
         type="button"
         onClick={() => onSelectDay(dayMs)}
@@ -213,7 +213,7 @@ function DayColumn({
               className="group/hour absolute inset-x-0"
               style={{ top: `${(i / HOURS) * 100}%`, height: `${100 / HOURS}%` }}
             >
-              <div className="h-full border-t border-dashed border-stone-100" />
+              <div className="h-full border-t border-dashed border-stone-300" />
               <button
                 type="button"
                 aria-label={`${hour}:00 加一件事`}
@@ -233,9 +233,41 @@ function DayColumn({
           const top = ((startDecimal - DAY_START_HOUR) / HOURS) * 100;
           const hours = Math.max(0.25, (event.endMs - event.startMs) / 3_600_000);
           const height = (hours / HOURS) * 100;
-          // 拖动中被拿起的那一条留在原地变淡，真正跟手的是下面的幽灵卡
-          const moving = dragState?.id === event.id;
-          const topPct = Math.max(0, Math.min(97, top));
+          const preview = dragState?.id === event.id ? dragState : null;
+          // 拖动整块时原块留在原地变淡；拉伸时原块实时变形
+          const lifting = preview?.mode === "move";
+          let topPct = Math.max(0, Math.min(97, top));
+          let heightPct = height;
+
+          if (preview && preview.mode !== "move") {
+            const dayStart = startOfDayMs(dayMs);
+            const floor = dayStart + DAY_START_HOUR * 3_600_000;
+            const ceiling = dayStart + DAY_END_HOUR * 3_600_000;
+            const deltaMs = preview.minutes * 60_000;
+            const minPct = (MIN_DURATION_MS / 3_600_000 / HOURS) * 100;
+
+            if (preview.mode === "start") {
+              const newStart = Math.min(
+                Math.max(preview.origStart + deltaMs, floor),
+                preview.origEnd - MIN_DURATION_MS,
+              );
+              const d = new Date(newStart);
+              topPct = Math.max(
+                0,
+                Math.min(97, ((d.getHours() + d.getMinutes() / 60 - DAY_START_HOUR) / HOURS) * 100),
+              );
+              heightPct = Math.max(minPct, ((preview.origEnd - newStart) / 3_600_000 / HOURS) * 100);
+            } else {
+              const newEnd = Math.max(
+                Math.min(preview.origEnd + deltaMs, ceiling),
+                preview.origStart + MIN_DURATION_MS,
+              );
+              heightPct = Math.max(
+                minPct,
+                ((newEnd - preview.origStart) / 3_600_000 / HOURS) * 100,
+              );
+            }
+          }
           return (
             <button
               key={event.id}
@@ -254,13 +286,15 @@ function DayColumn({
                 event.notes ? `\n${event.notes}` : ""
               }\n拖动可以改时间`}
               className={`group/block absolute inset-x-0.5 overflow-hidden rounded border-l-2 px-1 text-left text-[9px] leading-[1.15] ${BLOCK_TONE[event.tags[0] ?? "生活"] ?? BLOCK_TONE["生活"]} ${
-                moving
+                lifting
                   ? "cursor-grabbing opacity-30"
-                  : "cursor-grab transition hover:brightness-95"
+                  : preview
+                    ? "cursor-ns-resize shadow-lg ring-2 ring-stone-900/25"
+                    : "cursor-grab transition hover:brightness-95"
               }`}
               style={{
                 top: `${topPct}%`,
-                height: `max(18px, ${Math.min(100 - topPct, height)}%)`,
+                height: `max(18px, ${Math.min(100 - topPct, heightPct)}%)`,
                 touchAction: "none",
               }}
             >

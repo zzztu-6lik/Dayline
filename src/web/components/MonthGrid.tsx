@@ -100,7 +100,7 @@ export function MonthGrid({
       <div
         ref={cardRef}
         className="overflow-hidden rounded-2xl border border-stone-200 bg-white transition-[height] duration-300 ease-out"
-        style={{ height: focused === null ? 576 : "calc(100vh - 210px)" }}
+        style={{ height: focused === null ? "clamp(620px, calc(100vh - 200px), 860px)" : "calc(100vh - 170px)" }}
       >
       {/* 表头：平时是星期，展开时换成这一周的信息 + 返回 */}
       {focused === null ? (
@@ -169,7 +169,7 @@ export function MonthGrid({
                 />
               ) : (
                 <>
-                  <div className="grid h-full grid-cols-7 gap-px bg-stone-200">
+                  <div className="grid h-full grid-cols-7 gap-px bg-stone-300">
                     {week.map((dayMs) => {
                       const key = dayKeyOf(dayMs);
                       const dayEvents = byDay.get(key) ?? [];
