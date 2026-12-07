@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DAY_MS, addMonths, dateLabel, dayKeyOf, monthLabel, monthMatrix, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate, ConflictChoice, DaylineEvent, EventDraft, PendingItem } from "../shared/types.ts";
 import type { RepeatRule } from "../shared/recurrence.ts";
@@ -14,6 +14,7 @@ import { SettingsModal } from "./components/SettingsModal.tsx";
 import { NoteModal } from "./components/NoteModal.tsx";
 import { StatsModal } from "./components/StatsModal.tsx";
 import { QuickAdd } from "./components/QuickAdd.tsx";
+import { SearchBox } from "./components/SearchBox.tsx";
 
 type ModalState =
   | { kind: "event"; event?: DaylineEvent; dayMs?: number; startMs?: number }
@@ -193,6 +194,12 @@ export default function App() {
     await refresh();
   };
 
+  /** 拖动改时间：直接改，冲突交给用户自己看（是他自己拖的，不弹待定） */
+  const moveEvent = async (event: DaylineEvent, startMs: number, endMs: number) => {
+    await api.update(event.id, { startMs, endMs });
+    notify(`「${event.title}」挪到 ${new Date(startMs).toTimeString().slice(0, 5)}`, "ok");
+    await refresh();
+  };
   const stopSeries = async (seriesId: string) => {
     const res = await api.stopSeries(seriesId);
     setModal(null);
@@ -332,6 +339,13 @@ export default function App() {
                 开启桌面提醒
               </button>
             ) : null}
+            <SearchBox
+              onPick={(event) => {
+                setCursor(event.startMs);
+                setSelectedDay(startOfDayMs(event.startMs));
+                setModal({ kind: "event", event });
+              }}
+            />
             <button type="button" className="btn btn-ghost text-[13px]" onClick={() => setModal({ kind: "mcp" })}>
               接入 AI
             </button>
@@ -421,6 +435,7 @@ export default function App() {
               onSelectDay={selectDay}
               onAddEvent={(dayMs) => setModal({ kind: "event", dayMs })}
               onAddAt={(dayMs, hour) => setModal({ kind: "event", startMs: dayMs + hour * 3_600_000 })}
+              onMoveEvent={moveEvent}
               onOpenEvent={(event) => setModal({ kind: "event", event })}
             />
             <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-stone-400">

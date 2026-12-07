@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import {
   WEEKDAYS,
   dayKeyOf,
@@ -18,6 +18,7 @@ interface Props {
   onSelectDay: (dayMs: number) => void;
   onAddEvent: (dayMs: number) => void;
   onAddAt: (dayMs: number, hour: number) => void;
+  onMoveEvent: (event: DaylineEvent, startMs: number, endMs: number) => void;
   onOpenEvent: (event: DaylineEvent) => void;
 }
 
@@ -30,6 +31,7 @@ export function MonthGrid({
   onSelectDay,
   onAddEvent,
   onAddAt,
+  onMoveEvent,
   onOpenEvent,
 }: Props) {
   const grid = monthMatrix(cursorMs);
@@ -132,6 +134,7 @@ export function MonthGrid({
                   onOpenEvent={onOpenEvent}
                   onAddAt={onAddAt}
                   onSelectDay={onSelectDay}
+                  onMove={onMoveEvent}
                 />
               ) : (
                 <>

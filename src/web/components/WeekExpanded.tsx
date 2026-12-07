@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { WEEKDAYS, dayKeyOf, fmtTime } from "../../shared/datetime.ts";
 import type { DaylineEvent } from "../../shared/types.ts";
 
@@ -18,14 +19,76 @@ interface DayColumnProps {
   onOpenEvent: (event: DaylineEvent) => void;
   onAddAt: (dayMs: number, hour: number) => void;
   onSelectDay: (dayMs: number) => void;
+  onMove: (event: DaylineEvent, startMs: number, endMs: number) => void;
 }
 
-function DayColumn({ dayMs, events, onOpenEvent, onAddAt, onSelectDay }: DayColumnProps) {
+/** 拖动时按 15 分钟对齐 */
+const SNAP_MINUTES = 15;
+
+function DayColumn({ dayMs, events, onOpenEvent, onAddAt, onSelectDay, onMove }: DayColumnProps) {
   const key = dayKeyOf(dayMs);
   const isToday = key === dayKeyOf(Date.now());
   const date = new Date(dayMs);
   const allDayEvents = events.filter((e) => e.allDay);
   const timedEvents = events.filter((e) => !e.allDay);
+
+  const rulerRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{
+    id: string;
+    startY: number;
+    origStart: number;
+    origEnd: number;
+    pxPerHour: number;
+  } | null>(null);
+  const dragged = useRef(false);
+  const [dragState, setDragState] = useState<{ id: string; minutes: number } | null>(null);
+
+  const onPointerDown = (native: React.PointerEvent, event: DaylineEvent) => {
+    const ruler = rulerRef.current;
+    if (!ruler || native.button !== 0) return;
+    dragRef.current = {
+      id: event.id,
+      startY: native.clientY,
+      origStart: event.startMs,
+      origEnd: event.endMs,
+      pxPerHour: ruler.clientHeight / HOURS,
+    };
+    dragged.current = false;
+    (native.currentTarget as HTMLElement).setPointerCapture(native.pointerId);
+  };
+
+  const onPointerMove = (native: React.PointerEvent) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const dy = native.clientY - drag.startY;
+    if (Math.abs(dy) < 4) return;
+    dragged.current = true;
+    const rawMinutes = (dy / drag.pxPerHour) * 60;
+    const minutes = Math.round(rawMinutes / SNAP_MINUTES) * SNAP_MINUTES;
+    setDragState((current) =>
+      current && current.id === drag.id && current.minutes === minutes
+        ? current
+        : { id: drag.id, minutes },
+    );
+  };
+
+  const onPointerUp = (native: React.PointerEvent) => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    const state = dragState;
+    setDragState(null);
+    (native.currentTarget as HTMLElement).releasePointerCapture(native.pointerId);
+    if (!drag || !state || !dragged.current || state.minutes === 0) return;
+
+    const delta = state.minutes * 60_000;
+    const duration = drag.origEnd - drag.origStart;
+    // 别把事件拖出 07:00–23:00
+    const earliest = dayMs + DAY_START_HOUR * 3_600_000;
+    const latest = dayMs + DAY_END_HOUR * 3_600_000 - duration;
+    const nextStart = Math.min(Math.max(drag.origStart + delta, earliest), latest);
+    const target = events.find((item) => item.id === drag.id);
+    if (target) onMove(target, nextStart, nextStart + duration);
+  };
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col border-l border-stone-100">
@@ -64,7 +127,7 @@ function DayColumn({ dayMs, events, onOpenEvent, onAddAt, onSelectDay }: DayColu
         ) : null}
       </div>
 
-      <div className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1" ref={rulerRef}>
         {Array.from({ length: HOURS }, (_, i) => {
           const hour = DAY_START_HOUR + i;
           return (
@@ -97,14 +160,30 @@ function DayColumn({ dayMs, events, onOpenEvent, onAddAt, onSelectDay }: DayColu
             <button
               key={event.id}
               type="button"
-              onClick={() => onOpenEvent(event)}
+              onPointerDown={(native) => onPointerDown(native, event)}
+              onPointerMove={onPointerMove}
+              onPointerUp={(native) => onPointerUp(native)}
+              onClick={() => {
+                if (dragged.current) {
+                  dragged.current = false;
+                  return;
+                }
+                onOpenEvent(event);
+              }}
               title={`${fmtTime(event.startMs)}–${fmtTime(event.endMs)} ${event.title}${
                 event.notes ? `\n${event.notes}` : ""
+              }\n拖动可以改时间`}
+              className={`absolute inset-x-0.5 overflow-hidden rounded border-l-2 px-1 text-left text-[9px] leading-[1.15] transition hover:brightness-95 ${BLOCK_TONE[event.tags[0] ?? "生活"] ?? BLOCK_TONE["生活"]} ${
+                dragState?.id === event.id ? "z-20 shadow-lg ring-2 ring-stone-900/40" : ""
               }`}
-              className={`absolute inset-x-0.5 overflow-hidden rounded border-l-2 px-1 text-left text-[9px] leading-[1.15] transition hover:brightness-95 ${BLOCK_TONE[event.tags[0] ?? "生活"] ?? BLOCK_TONE["生活"]}`}
               style={{
                 top: `${Math.max(0, Math.min(97, top))}%`,
                 height: `max(18px, ${Math.min(100 - Math.max(0, top), height)}%)`,
+                transform:
+                  dragState?.id === event.id
+                    ? `translateY(${(dragState.minutes / 60 / HOURS) * 100}%)`
+                    : undefined,
+                touchAction: "none",
               }}
             >
               <span className="block truncate font-medium" style={{ minHeight: 0 }}>
@@ -129,10 +208,11 @@ interface Props {
   onOpenEvent: (event: DaylineEvent) => void;
   onAddAt: (dayMs: number, hour: number) => void;
   onSelectDay: (dayMs: number) => void;
+  onMove: (event: DaylineEvent, startMs: number, endMs: number) => void;
 }
 
 /** 展开后占满日历区的那一周：左边刻度 + 七天时间轴 */
-export function WeekExpanded({ weekDays, byDay, onOpenEvent, onAddAt, onSelectDay }: Props) {
+export function WeekExpanded({ weekDays, byDay, onOpenEvent, onAddAt, onSelectDay, onMove }: Props) {
   return (
     <div className="flex h-full">
       <div className="flex w-9 shrink-0 flex-col">
@@ -159,6 +239,7 @@ export function WeekExpanded({ weekDays, byDay, onOpenEvent, onAddAt, onSelectDa
             onOpenEvent={onOpenEvent}
             onAddAt={onAddAt}
             onSelectDay={onSelectDay}
+            onMove={onMove}
           />
         </div>
       ))}

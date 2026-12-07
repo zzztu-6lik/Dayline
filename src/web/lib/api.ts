@@ -189,6 +189,8 @@ export const api = {
       items: { id: string; title: string; startMs: number; remindBeforeMin: number | null }[];
     }>("/api/notify/pending"),
 
+  search: (q: string) => request<{ events: DaylineEvent[] }>(`/api/search?q=${encodeURIComponent(q)}`),
+
   commitImport: (candidates: Candidate[], sourceRef?: string) =>
     request<CommitResponse>("/api/import/commit", {
       method: "POST",

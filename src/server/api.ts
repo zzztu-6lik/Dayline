@@ -316,6 +316,12 @@ export function createApi() {
     }
   });
 
+  app.get("/api/search", (c) => {
+    const query = (c.req.query("q") ?? "").trim();
+    if (query.length === 0) return c.json({ ok: true, events: [] });
+    return c.json({ ok: true, events: store.searchEvents(query.slice(0, 60)) });
+  });
+
   // ---------------------------------------------------------------- backup
 
   app.get("/api/export", (c) => {

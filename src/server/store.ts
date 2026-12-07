@@ -85,6 +85,20 @@ export function listEvents(fromMs: number, toMs: number): DaylineEvent[] {
   return rows.map(rowToEvent);
 }
 
+/** 搜索：标题和备注里找，最近的优先 */
+export function searchEvents(query: string, limit = 40): DaylineEvent[] {
+  const needle = `%${query.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
+  const rows = getDb()
+    .prepare(
+      `SELECT * FROM events
+        WHERE title LIKE ? ESCAPE '\\' OR notes LIKE ? ESCAPE '\\'
+        ORDER BY start_ms DESC
+        LIMIT ?`,
+    )
+    .all(needle, needle, limit) as unknown as EventRow[];
+  return rows.map(rowToEvent);
+}
+
 export function listEventsByDayKey(dayKey: string): DaylineEvent[] {
   const rows = getDb()
     .prepare(`SELECT * FROM events WHERE day_key = ? ORDER BY all_day DESC, start_ms ASC`)
