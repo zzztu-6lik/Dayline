@@ -1,7 +1,8 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { detectKind, isAcceptablePushInput, type PushKind } from "../../shared/push.ts";
 import { api, authHeaders, type Settings } from "../lib/api";
 import { askNotifyPermission, notifyPermission, notifySupported } from "../lib/notify.ts";
+import { getBold, getScale, SCALES, setBold, setScale } from "../lib/display.ts";
 import { Modal } from "./Modal";
 
 const KIND_LABEL: Record<PushKind, string> = {
@@ -49,6 +50,8 @@ export function SettingsModal({ onClose, onSaved }: Props) {
   const [notifyState, setNotifyState] = useState<NotificationPermission | "unsupported">(() =>
     notifyPermission(),
   );
+  const [scaleOn, setScaleOn] = useState<number>(() => getScale());
+  const [boldOn, setBoldOn] = useState<boolean>(() => getBold());
   const backupInput = useRef<HTMLInputElement>(null);
 
   const exportBackup = async () => {
@@ -479,6 +482,49 @@ export function SettingsModal({ onClose, onSaved }: Props) {
               想跟学习仓库放一起就填绝对路径，例如{' '}
               <code className="rounded bg-stone-100 px-1">D:\PycharmProjects\dp\journal</code>
             </p>
+          </section>
+
+          <section className="rounded-xl border border-stone-200 p-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-[13px] font-medium text-stone-800">界面字号</p>
+                <p className="mt-0.5 text-[11px] text-stone-400">觉得字小就调大，只影响这台机器</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !getBold();
+                  setBold(next);
+                  setBoldOn(next);
+                }}
+                className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] transition ${
+                  boldOn
+                    ? "border-stone-900 bg-stone-900 text-white"
+                    : "border-stone-200 text-stone-600 hover:border-stone-300"
+                }`}
+              >
+                加粗
+              </button>
+            </div>
+            <div className="mt-2.5 flex gap-1.5">
+              {SCALES.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  onClick={() => {
+                    setScale(item.value);
+                    setScaleOn(item.value);
+                  }}
+                  className={`flex-1 rounded-lg border py-1.5 text-[11px] transition ${
+                    scaleOn === item.value
+                      ? "border-stone-900 bg-stone-900 text-white"
+                      : "border-stone-200 text-stone-600 hover:border-stone-300"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </section>
 
           <section className="rounded-xl border border-stone-200 p-3">

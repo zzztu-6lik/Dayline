@@ -95,3 +95,8 @@
 .month-row-prev {
   animation: month-row-down 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* 设置里的「加粗」开关：整体抬一档字重 */
+html[data-bold="1"] :where(p, span, div, button, a, li, label, input, select, textarea, h1, h2, h3, td, th) {
+  font-weight: 600;
+}
