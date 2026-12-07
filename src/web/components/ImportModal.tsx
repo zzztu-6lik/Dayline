@@ -32,7 +32,8 @@ export function ImportModal({ onClose, onDone }: Props) {
   const [result, setResult] = useState<CommitResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<'events' | 'journal'>('events');
+  const [mode, setMode] = useState<"events" | "journal">("events");
+  const [journalDay, setJournalDay] = useState(() => dayKeyOf(Date.now()));
   const [modelId, setModelId] = useState("auto");
   const [options, setOptions] = useState<ModelOption[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -105,9 +106,9 @@ export function ImportModal({ onClose, onDone }: Props) {
     setError(null);
     try {
       for (const source of sources) {
-        await api.appendJournal(source.text.trim(), source.name);
+        await api.appendJournal(source.text.trim(), source.name, journalDay);
       }
-      onDone(`已把 ${sources.length} 份材料写进今天的学习日记`);
+      onDone(`已把 ${sources.length} 份材料写进 ${journalDay} 的学习日记`);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -154,6 +155,12 @@ export function ImportModal({ onClose, onDone }: Props) {
     const loaded: { name: string; text: string }[] = [];
     for (const file of Array.from(list)) {
       loaded.push({ name: file.name, text: await file.text() });
+    }
+    // 文件名里带日期的（2026-11-14-Day6-xxx.md）自动选中那一天
+    const guess = loaded.map((item) => item.name.match(/(20\d{2})[-_.年](\d{1,2})[-_.月](\d{1,2})/)).find(Boolean);
+    if (guess) {
+      const [, y, m, d] = guess;
+      setJournalDay(`${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`);
     }
     setFiles((current) => {
       const names = new Set(current.map((item) => item.name));
@@ -323,6 +330,22 @@ export function ImportModal({ onClose, onDone }: Props) {
                 </li>
               ))}
             </ul>
+          ) : null}
+
+          {mode === "journal" ? (
+            <div className="flex items-center gap-2">
+              <label className="shrink-0 text-[11px] text-stone-400" htmlFor="journal-day">
+                写进哪一天
+              </label>
+              <input
+                id="journal-day"
+                type="date"
+                className="input h-8 w-40 text-xs tabular-nums"
+                value={journalDay}
+                onChange={(event) => setJournalDay(event.target.value)}
+              />
+              <span className="text-[11px] text-stone-400">文件名里带日期时会自动选那天</span>
+            </div>
           ) : null}
 
           {options.length > 1 ? (

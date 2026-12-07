@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+﻿import { Hono } from "hono";
 import path from "node:path";
 import { DAY_MS, addDays, dayKeyOf, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate, ConflictChoice, EventDraft, EventStatus } from "../shared/types.ts";
@@ -303,12 +303,17 @@ export function createApi() {
     const body = (await c.req.json().catch(() => null)) as {
       content?: string;
       source?: string;
+      day?: string;
     } | null;
     if (!body?.content?.trim()) return c.json(badRequest("content 不能为空"), 400);
+    if (body.day !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(body.day)) {
+      return c.json(badRequest("day 要写成 YYYY-MM-DD"), 400);
+    }
     try {
       const result = journal.appendJournal({
         content: body.content,
         source: body.source ?? "网页",
+        ...(body.day ? { dayKey: body.day } : {}),
       });
       return c.json({ ok: true, ...result });
     } catch (error) {

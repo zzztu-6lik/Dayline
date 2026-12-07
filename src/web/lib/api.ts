@@ -1,4 +1,4 @@
-﻿import type {
+import type {
   Candidate,
   ClassifyKind,
   ConflictChoice,
@@ -186,10 +186,10 @@ export const api = {
       sentToday: number;
     }>("/api/push/quota"),
 
-  appendJournal: (content: string, source?: string) =>
+  appendJournal: (content: string, source?: string, day?: string) =>
     request<{ dayKey: string; file: string }>("/api/journal", {
       method: "POST",
-      body: JSON.stringify({ content, source }),
+      body: JSON.stringify({ content, source, day }),
     }),
 
   pickFolder: () =>
