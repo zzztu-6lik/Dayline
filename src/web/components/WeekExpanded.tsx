@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { WEEKDAYS, dayKeyOf, fmtTime } from "../../shared/datetime.ts";
+﻿import { useRef, useState } from "react";
+import { WEEKDAYS, dayKeyOf, fmtTime, startOfDayMs } from "../../shared/datetime.ts";
 import type { DaylineEvent } from "../../shared/types.ts";
 
 /** 展开后固定显示的工作时段；范围写死用户才能在任何时候加点 */
@@ -16,6 +16,9 @@ const BLOCK_TONE: Record<string, string> = {
 interface DayColumnProps {
   dayMs: number;
   events: DaylineEvent[];
+  weekDays: number[];
+  /** 七个日列的容器，用来按鼠标横坐标算目标列 */
+  rowRef: React.RefObject<HTMLDivElement | null>;
   onOpenEvent: (event: DaylineEvent) => void;
   onAddAt: (dayMs: number, hour: number) => void;
   onSelectDay: (dayMs: number) => void;
@@ -25,7 +28,16 @@ interface DayColumnProps {
 /** 拖动时按 15 分钟对齐 */
 const SNAP_MINUTES = 15;
 
-function DayColumn({ dayMs, events, onOpenEvent, onAddAt, onSelectDay, onMove }: DayColumnProps) {
+function DayColumn({
+  dayMs,
+  events,
+  weekDays,
+  rowRef,
+  onOpenEvent,
+  onAddAt,
+  onSelectDay,
+  onMove,
+}: DayColumnProps) {
   const key = dayKeyOf(dayMs);
   const isToday = key === dayKeyOf(Date.now());
   const date = new Date(dayMs);
@@ -41,9 +53,21 @@ function DayColumn({ dayMs, events, onOpenEvent, onAddAt, onSelectDay, onMove }:
     pxPerHour: number;
   } | null>(null);
   const dragged = useRef(false);
-  const [dragState, setDragState] = useState<{ id: string; minutes: number; pxPerHour: number } | null>(
-    null,
-  );
+  const [dragState, setDragState] = useState<{
+    id: string;
+    minutes: number;
+    pxPerHour: number;
+    targetDayMs: number;
+  } | null>(null);
+
+  /** 鼠标横坐标落在哪一列，返回那天的 dayMs */
+  const dayAt = (clientX: number): number => {
+    const rect = rowRef.current?.getBoundingClientRect();
+    if (!rect) return dayMs;
+    const ratio = (clientX - rect.left) / rect.width;
+    const index = Math.min(weekDays.length - 1, Math.max(0, Math.floor(ratio * weekDays.length)));
+    return weekDays[index] ?? dayMs;
+  };
 
   const onPointerDown = (native: React.PointerEvent, event: DaylineEvent) => {
     const ruler = rulerRef.current;
@@ -68,9 +92,17 @@ function DayColumn({ dayMs, events, onOpenEvent, onAddAt, onSelectDay, onMove }:
     const rawMinutes = (dy / drag.pxPerHour) * 60;
     const minutes = Math.round(rawMinutes / SNAP_MINUTES) * SNAP_MINUTES;
     setDragState((current) =>
-      current && current.id === drag.id && current.minutes === minutes
+      current &&
+      current.id === drag.id &&
+      current.minutes === minutes &&
+      current.targetDayMs === dayAt(native.clientX)
         ? current
-        : { id: drag.id, minutes, pxPerHour: drag.pxPerHour },
+        : {
+            id: drag.id,
+            minutes,
+            pxPerHour: drag.pxPerHour,
+            targetDayMs: dayAt(native.clientX),
+          },
     );
   };
 
@@ -84,10 +116,13 @@ function DayColumn({ dayMs, events, onOpenEvent, onAddAt, onSelectDay, onMove }:
 
     const delta = state.minutes * 60_000;
     const duration = drag.origEnd - drag.origStart;
+    // 目标那天的同一时刻；跨天时保持原来的时间点
+    const targetDayMs = state.targetDayMs ?? dayMs;
+    const shifted = startOfDayMs(targetDayMs) + (drag.origStart - startOfDayMs(dayMs)) + delta;
     // 别把事件拖出 07:00–23:00
-    const earliest = dayMs + DAY_START_HOUR * 3_600_000;
-    const latest = dayMs + DAY_END_HOUR * 3_600_000 - duration;
-    const nextStart = Math.min(Math.max(drag.origStart + delta, earliest), latest);
+    const earliest = startOfDayMs(targetDayMs) + DAY_START_HOUR * 3_600_000;
+    const latest = startOfDayMs(targetDayMs) + DAY_END_HOUR * 3_600_000 - duration;
+    const nextStart = Math.min(Math.max(shifted, earliest), latest);
     const target = events.find((item) => item.id === drag.id);
     if (target) onMove(target, nextStart, nextStart + duration);
   };
@@ -193,6 +228,7 @@ function DayColumn({ dayMs, events, onOpenEvent, onAddAt, onSelectDay, onMove }:
             >
               {dragState?.id === event.id ? (
                 <span className="absolute inset-x-0 top-0 z-10 bg-stone-900/90 px-1 py-0.5 text-center text-[9px] font-medium text-white">
+                  {WEEKDAYS[(new Date(dragState.targetDayMs).getDay() + 6) % 7]}{" "}
                   {fmtTime(event.startMs + dragState.minutes * 60_000)}
                 </span>
               ) : null}
@@ -223,6 +259,7 @@ interface Props {
 
 /** 展开后占满日历区的那一周：左边刻度 + 七天时间轴 */
 export function WeekExpanded({ weekDays, byDay, onOpenEvent, onAddAt, onSelectDay, onMove }: Props) {
+  const rowRef = useRef<HTMLDivElement>(null);
   return (
     <div className="flex h-full">
       <div className="flex w-9 shrink-0 flex-col">
@@ -241,18 +278,23 @@ export function WeekExpanded({ weekDays, byDay, onOpenEvent, onAddAt, onSelectDa
         </div>
       </div>
 
-      {weekDays.map((day) => (
-        <div key={day} className="min-w-0 flex-1">
-          <DayColumn
-            dayMs={day}
-            events={byDay.get(dayKeyOf(day)) ?? []}
-            onOpenEvent={onOpenEvent}
-            onAddAt={onAddAt}
-            onSelectDay={onSelectDay}
-            onMove={onMove}
-          />
-        </div>
-      ))}
+      {/* 七天列的容器：拖拽时按鼠标横坐标算落在哪一列 */}
+      <div className="flex h-full min-w-0 flex-1" ref={rowRef}>
+        {weekDays.map((day) => (
+          <div key={day} className="min-w-0 flex-1">
+            <DayColumn
+              dayMs={day}
+              events={byDay.get(dayKeyOf(day)) ?? []}
+              weekDays={weekDays}
+              rowRef={rowRef}
+              onOpenEvent={onOpenEvent}
+              onAddAt={onAddAt}
+              onSelectDay={onSelectDay}
+              onMove={onMove}
+            />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
