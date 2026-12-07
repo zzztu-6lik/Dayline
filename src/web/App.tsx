@@ -1,8 +1,9 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DAY_MS, addMonths, dateLabel, dayKeyOf, monthLabel, monthMatrix, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate, ConflictChoice, DaylineEvent, EventDraft, PendingItem } from "../shared/types.ts";
 import type { RepeatRule } from "../shared/recurrence.ts";
 import { api, setPin } from "./lib/api.ts";
+import { askNotifyPermission, claim, notifyPermission, showNotification } from "./lib/notify.ts";
 import { MonthGrid } from "./components/MonthGrid.tsx";
 import { DayPanel } from "./components/DayPanel.tsx";
 import { EventModal } from "./components/EventModal.tsx";
@@ -42,6 +43,10 @@ export default function App() {
   const [toast, setToast] = useState<Toast | null>(null);
   const [pinNeeded, setPinNeeded] = useState(false);
   const [pinDraft, setPinDraft] = useState("");
+  const [notifyState, setNotifyState] = useState<NotificationPermission | "unsupported">(() =>
+    notifyPermission(),
+  );
+  const [reminders, setReminders] = useState<{ id: string; title: string; line: string }[]>([]);
   const toastTimer = useRef<number | null>(null);
 
   // 手机上打开时服务端会 401，这里接住并弹访问码
@@ -49,6 +54,31 @@ export default function App() {
     const onRequired = () => setPinNeeded(true);
     window.addEventListener("dayline:pin-required", onRequired);
     return () => window.removeEventListener("dayline:pin-required", onRequired);
+  }, []);
+
+  // 电脑端提醒：轮询到点的提醒。两条腿走路——
+  // 浏览器通知（能弹最好看）+ 页面内横幅（不依赖任何系统设置，一定看得见）
+  useEffect(() => {
+    const tick = () => {
+      void api
+        .notifyPending()
+        .then(({ items }) => {
+          for (const item of items) {
+            if (!claim(item.id)) continue;
+
+            const when = new Date(item.startMs).toTimeString().slice(0, 5);
+            const line = `${when} 开始${item.remindBeforeMin ? `（提前 ${item.remindBeforeMin} 分钟）` : ""}`;
+            showNotification(item.id, `Dayline · ${item.title}`, line);
+            setReminders((current) => [...current, { id: item.id, title: item.title, line }]);
+          }
+        })
+        .catch(() => {
+          /* 网络抖动不管 */
+        });
+    };
+    tick();
+    const timer = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(timer);
   }, []);
 
   const grid = useMemo(() => monthMatrix(cursor), [cursor]);
@@ -235,6 +265,37 @@ export default function App() {
 
   return (
     <div className="min-h-screen">
+      {/* 到点提醒：页面内横幅，不依赖 Windows 的通知开关 */}
+      {reminders.length > 0 ? (
+        <div className="fixed bottom-5 right-5 z-50 flex w-[380px] flex-col gap-2.5">
+          {reminders.map((item) => (
+            <div
+              key={item.id}
+              className="rounded-2xl border border-stone-700 bg-stone-900 px-4 py-3.5 text-white shadow-2xl"
+            >
+              <div className="flex items-start gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-amber-300">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                    到点提醒
+                  </p>
+                  <p className="mt-1 text-[16px] font-semibold leading-snug">{item.title}</p>
+                  <p className="mt-0.5 text-[12px] text-stone-400">{item.line}</p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="关掉"
+                  className="shrink-0 rounded-md px-1.5 py-0.5 text-[15px] leading-none text-stone-500 transition hover:bg-stone-800 hover:text-white"
+                  onClick={() => setReminders((current) => current.filter((r) => r.id !== item.id))}
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
       <header className="sticky top-0 z-20 border-b border-stone-200 bg-stone-50/85 backdrop-blur">
         <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-5 py-2.5">
           <div className="flex items-center gap-2.5">
@@ -256,6 +317,19 @@ export default function App() {
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                 待定 {pending.length}
+              </button>
+            ) : null}
+            {notifyState === "default" ? (
+              <button
+                type="button"
+                className="chip border border-stone-300 bg-white text-stone-600 hover:border-stone-900 hover:text-stone-900"
+                onClick={async () => {
+                  const ok = await askNotifyPermission();
+                  setNotifyState(ok ? "granted" : notifyPermission());
+                  notify(ok ? "桌面提醒已开启" : "浏览器拒绝了通知权限", ok ? "ok" : "warn");
+                }}
+              >
+                开启桌面提醒
               </button>
             ) : null}
             <button type="button" className="btn btn-ghost text-[13px]" onClick={() => setModal({ kind: "mcp" })}>

@@ -101,6 +101,8 @@ export interface Settings {
   llmApiKeySet: boolean;
   /** 学习日记写到哪；空 = 仓库里的 journal/ */
   journalDir: string;
+  /** desktop = 只弹电脑，push = 只发微信，both = 两边 */
+  reminderChannel: "desktop" | "push" | "both";
 }
 
 export interface SettingsPayload {
@@ -181,6 +183,11 @@ export const api = {
       reminderLeft: number;
       sentToday: number;
     }>("/api/push/quota"),
+
+  notifyPending: () =>
+    request<{
+      items: { id: string; title: string; startMs: number; remindBeforeMin: number | null }[];
+    }>("/api/notify/pending"),
 
   commitImport: (candidates: Candidate[], sourceRef?: string) =>
     request<CommitResponse>("/api/import/commit", {

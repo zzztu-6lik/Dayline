@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { detectKind, isAcceptablePushInput, type PushKind } from "../../shared/push.ts";
 import { api, authHeaders, type Settings } from "../lib/api";
+import { askNotifyPermission, notifyPermission, notifySupported } from "../lib/notify.ts";
 import { Modal } from "./Modal";
 
 const KIND_LABEL: Record<PushKind, string> = {
@@ -45,6 +46,9 @@ export function SettingsModal({ onClose, onSaved }: Props) {
   );
   const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [notifyState, setNotifyState] = useState<NotificationPermission | "unsupported">(() =>
+    notifyPermission(),
+  );
   const backupInput = useRef<HTMLInputElement>(null);
 
   const exportBackup = async () => {
@@ -240,6 +244,68 @@ export function SettingsModal({ onClose, onSaved }: Props) {
               免费版每天只能推 <b>5 条</b>，这是 Server酱 自己的限制。Dayline 这么分：早报固定占{' '}
               <b>1 条</b>，剩下 <b>4 条</b> 留给你在创建事件时手动勾选的到点提醒。额度用完后当天不再推送，第二天自动恢复。
             </p>
+
+            <div className="mt-3 rounded-lg border border-stone-200 p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="label mb-0" htmlFor="reminder-channel">
+                  到点提醒发到哪
+                </label>
+                <select
+                  id="reminder-channel"
+                  className="input h-7 w-40 shrink-0 text-[11px]"
+                  value={settings.reminderChannel}
+                  onChange={(event) =>
+                    patch({ reminderChannel: event.target.value as "desktop" | "push" | "both" })
+                  }
+                >
+                  <option value="desktop">只弹电脑</option>
+                  <option value="push">只发微信</option>
+                  <option value="both">两边都要</option>
+                </select>
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                {notifyState === "granted" ? (
+                  <span className="text-[11px] text-emerald-600">✓ 台式通知已开启</span>
+                ) : notifyState === "unsupported" ? (
+                  <span className="text-[11px] text-stone-400">这个浏览器不支持通知</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-outline h-7 px-2 text-[11px]"
+                    onClick={async () => {
+                      const ok = await askNotifyPermission();
+                      setNotifyState(ok ? "granted" : notifyPermission());
+                    }}
+                  >
+                    {notifyState === "denied" ? "被浏览器拒绝了，去地址栏左侧改" : "允许桌面通知"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-ghost h-7 px-2 text-[11px]"
+                  onClick={() => {
+                    if (!notifySupported()) {
+                      setMessage({ tone: "err", text: "这个浏览器不支持通知" });
+                      return;
+                    }
+                    if (Notification.permission !== "granted") {
+                      setMessage({ tone: "err", text: "先点左边的「允许桌面通知」" });
+                      return;
+                    }
+                    new Notification("Dayline · 测试通知", {
+                      body: "能看到这条，说明电脑端提醒这条路是通的。",
+                      tag: `test-${Date.now()}`,
+                    });
+                    setMessage({ tone: "ok", text: "已发出一条测试通知，看右下角" });
+                  }}
+                >
+                  发一条测试
+                </button>
+              </div>
+              <p className="mt-1 text-[11px] leading-5 text-stone-400">
+                电脑通知从浏览器弹，是 Windows 原生横幅，**不占** Server酱 的额度；但需要这个页面开着。
+              </p>
+            </div>
 
             <div className="mt-2.5">
               <label className="label" htmlFor="push-url">

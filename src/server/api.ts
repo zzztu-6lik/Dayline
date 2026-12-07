@@ -8,7 +8,7 @@ import { listModelOptions, llmConfig, llmReady, resolveModel, testLlm } from "./
 import { lanAddress, lanEnabled } from "./net.ts";
 import * as notes from "./notes.ts";
 import { detectKind, normalizePushUrl } from "./push.ts";
-import { pushQuota } from "./reminders.ts";
+import { pushQuota, recentReminders } from "./reminders.ts";
 import { runDigest } from "./scheduler.ts";
 import * as service from "./service.ts";
 import { getSettings, saveSettings, type Settings } from "./settings.ts";
@@ -392,6 +392,11 @@ export function createApi() {
     // 学习日记目录：空字符串表示放回默认的 journal/
     if (typeof body.journalDir === "string") patch.journalDir = body.journalDir.trim();
 
+    // 提醒发到哪：desktop = 只弹电脑（不占额度），push = 只发微信，both = 两边
+    if (body.reminderChannel === "desktop" || body.reminderChannel === "push" || body.reminderChannel === "both") {
+      patch.reminderChannel = body.reminderChannel;
+    }
+
     const settings = saveSettings(patch);
     return c.json({
       ok: true,
@@ -407,6 +412,9 @@ export function createApi() {
   });
 
   app.get("/api/push/quota", (c) => c.json({ ok: true, ...pushQuota() }));
+
+  /** 网页轮询这个，弹系统通知（不占 Server酱 额度） */
+  app.get("/api/notify/pending", (c) => c.json({ ok: true, items: recentReminders() }));
 
   app.post("/api/llm/test", async (c) => {
     const config = llmConfig();

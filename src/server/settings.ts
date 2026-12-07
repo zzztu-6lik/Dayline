@@ -23,6 +23,8 @@ export interface Settings {
   lanPin: string;
   /** 学习日记写到哪里；空 = 仓库里的 journal/ */
   journalDir: string;
+  /** 到点提醒发到哪：电脑（浏览器通知，不占额度）/ 微信 / 两边都要 */
+  reminderChannel: "desktop" | "push" | "both";
 }
 
 interface SettingRow {
@@ -53,6 +55,7 @@ export function getSettings(): Settings {
     llmApiKey: pick("llmApiKey", (process.env.DAYLINE_LLM_API_KEY ?? "").trim()),
     lanPin: pick("lanPin", ""),
     journalDir: pick("journalDir", (process.env.DAYLINE_JOURNAL ?? "").trim()),
+    reminderChannel: (pick("reminderChannel", "desktop") as Settings["reminderChannel"]) ?? "desktop",
   };
 }
 

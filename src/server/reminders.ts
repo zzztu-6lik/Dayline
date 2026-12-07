@@ -21,7 +21,13 @@ export interface ReminderRun {
  */
 export async function runReminders(now = Date.now()): Promise<ReminderRun> {
   const settings = getSettings();
-  if (!settings.pushUrl) return { sent: 0, skipped: 0, reason: "没有配置推送地址" };
+  const channel = settings.reminderChannel ?? "desktop";
+  const toPush = channel === "push" || channel === "both";
+  const toDesktop = channel === "desktop" || channel === "both";
+
+  if (toPush && !settings.pushUrl) {
+    return { sent: 0, skipped: 0, reason: "没有配置推送地址" };
+  }
 
   const hour = new Date(now).getHours();
   if (hour >= QUIET_FROM || hour < QUIET_TO) {
@@ -37,24 +43,48 @@ export async function runReminders(now = Date.now()): Promise<ReminderRun> {
   let skipped = 0;
 
   for (const event of due) {
-    const used = store.countPushesToday(today, "reminder");
-    if (used >= REMINDER_BUDGET) {
-      // 额度用完了：标记成已处理，别每 30 秒重试
-      store.markReminded(event.id, at);
-      store.logPush("reminder", event.title, "skipped");
-      skipped += 1;
-      continue;
-    }
-
     const title = `${event.remindBeforeMin} 分钟后：${event.title}`;
     const body = `${fmtTime(event.startMs)} 开始${event.notes ? `\n${event.notes}` : ""}`;
-    const result = await sendPush(settings.pushUrl, title, body);
+
+    // 电脑通知不占 Server酱 额度，所以额度只在真要发微信时才卡
+    if (toPush) {
+      const used = store.countPushesToday(today, "reminder");
+      if (used >= REMINDER_BUDGET) {
+        store.markReminded(event.id, at);
+        store.logPush("reminder", event.title, "skipped");
+        skipped += 1;
+        continue;
+      }
+      const result = await sendPush(settings.pushUrl, title, body);
+      store.logPush("reminder", event.title, result.ok ? "sent" : "failed");
+      if (result.ok) sent += 1;
+    } else if (toDesktop) {
+      store.logPush("desktop", event.title, "sent");
+    }
+
     store.markReminded(event.id, at);
-    store.logPush("reminder", event.title, result.ok ? "sent" : "failed");
-    if (result.ok) sent += 1;
   }
 
   return { sent, skipped };
+}
+
+export interface DueReminder {
+  id: string;
+  title: string;
+  startMs: number;
+  remindBeforeMin: number | null;
+  dueAt: number;
+}
+
+/** 给网页用：最近几分钟内到点的提醒，前端自己去重 */
+export function recentReminders(now = Date.now(), windowMs = 8 * 60_000): DueReminder[] {
+  return store.listDueReminders(now, windowMs).map((event) => ({
+    id: event.id,
+    title: event.title,
+    startMs: event.startMs,
+    remindBeforeMin: event.remindBeforeMin,
+    dueAt: event.startMs - (event.remindBeforeMin ?? 0) * 60_000,
+  }));
 }
 
 export interface PushQuota {
