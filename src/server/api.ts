@@ -1,4 +1,4 @@
-﻿import { Hono } from "hono";
+import { Hono } from "hono";
 import path from "node:path";
 import { DAY_MS, addDays, dayKeyOf, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate, ConflictChoice, EventDraft, EventStatus } from "../shared/types.ts";
@@ -320,6 +320,33 @@ export function createApi() {
     const query = (c.req.query("q") ?? "").trim();
     if (query.length === 0) return c.json({ ok: true, events: [] });
     return c.json({ ok: true, events: store.searchEvents(query.slice(0, 60)) });
+  });
+
+  /** 弹一个 Windows 原生「选择文件夹」对话框，把绝对路径带回来 */
+  app.post("/api/pick-folder", async (c) => {
+    if (process.platform !== "win32") {
+      return c.json(badRequest("这个功能只支持 Windows，Mac 上请手填路径"), 400);
+    }
+    const { execFile } = await import("node:child_process");
+    const script = [
+      "Add-Type -AssemblyName System.Windows.Forms",
+      "$d = New-Object System.Windows.Forms.FolderBrowserDialog",
+      "$d.Description = '选择 Dayline 的学习日记目录'",
+      "$d.ShowNewFolderButton = $true",
+      "if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }",
+    ].join("; ");
+
+    const picked = await new Promise<string>((resolve) => {
+      execFile(
+        "powershell.exe",
+        ["-STA", "-NoProfile", "-NonInteractive", "-Command", script],
+        { timeout: 180_000, windowsHide: true },
+        (error, stdout) => resolve(error ? "" : stdout.trim()),
+      );
+    });
+
+    if (!picked) return c.json({ ok: true, path: null, cancelled: true });
+    return c.json({ ok: true, path: picked });
   });
 
   // ---------------------------------------------------------------- backup

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { detectKind, isAcceptablePushInput, type PushKind } from "../../shared/push.ts";
 import { api, authHeaders, type Settings } from "../lib/api";
 import { askNotifyPermission, notifyPermission, notifySupported } from "../lib/notify.ts";
@@ -519,12 +519,32 @@ export function SettingsModal({ onClose, onSaved }: Props) {
             <p className="mt-0.5 text-[11px] text-stone-400">
               一天一个 <code className="rounded bg-stone-100 px-1">YYYY-MM-DD.md</code>，AI 在对话里追加。
             </p>
-            <input
-              className="input mt-2 font-mono text-[11px]"
-              placeholder="留空就用仓库里的 journal/"
-              value={settings.journalDir}
-              onChange={(event) => patch({ journalDir: event.target.value })}
-            />
+            <div className="mt-2 flex gap-2">
+              <input
+                className="input font-mono text-[11px]"
+                placeholder="留空就用仓库里的 journal/"
+                value={settings.journalDir}
+                onChange={(event) => patch({ journalDir: event.target.value })}
+              />
+              <button
+                type="button"
+                className="btn btn-outline h-9 shrink-0 px-2.5 text-[11px]"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const res = await api.pickFolder();
+                    if (res.path) patch({ journalDir: res.path });
+                  } catch (error) {
+                    setMessage({ tone: "err", text: (error as Error).message });
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                选择…
+              </button>
+            </div>
             <p className="mt-1 text-[11px] text-stone-400">
               想跟学习仓库放一起就填绝对路径，例如{' '}
               <code className="rounded bg-stone-100 px-1">D:\PycharmProjects\dp\journal</code>

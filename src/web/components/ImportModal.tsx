@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import type { Candidate } from "../../shared/types.ts";
 import { dateLabel, dayKeyOf, fmtTime, startOfDayMs } from "../../shared/datetime.ts";
 import { api, type CommitResponse, type ModelOption } from "../lib/api.ts";
@@ -32,6 +32,7 @@ export function ImportModal({ onClose, onDone }: Props) {
   const [result, setResult] = useState<CommitResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<'events' | 'journal'>('events');
   const [modelId, setModelId] = useState("auto");
   const [options, setOptions] = useState<ModelOption[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -84,8 +85,29 @@ export function ImportModal({ onClose, onDone }: Props) {
       setWarning(warnings.length ? warnings.join("；") : undefined);
       setStep("review");
       if (all.length === 0) {
-        setError("没抽到带日期的事件。试试把「周三下午三点」这类时间写清楚一点。");
+        setError("没抽到带日期的事件。如果这是学习笔记（本来就没有安排），把上面切到「当作学习笔记」再点一次。");
       }
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** 当作学习笔记：每份文件追加一段到当天日记，不生成任何事件 */
+  const appendToJournal = async () => {
+    const sources = sourcesOf();
+    if (sources.length === 0) {
+      setError("先选文件，或者把内容粘进来");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      for (const source of sources) {
+        await api.appendJournal(source.text.trim(), source.name);
+      }
+      onDone(`已把 ${sources.length} 份材料写进今天的学习日记`);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -176,8 +198,13 @@ export function ImportModal({ onClose, onDone }: Props) {
               <button type="button" className="btn btn-ghost" onClick={onClose}>
                 取消
               </button>
-              <button type="button" className="btn btn-dark" onClick={parse} disabled={busy}>
-                {busy ? "解析中…" : "解析"}
+              <button
+                type="button"
+                className="btn btn-dark"
+                onClick={mode === "journal" ? appendToJournal : parse}
+                disabled={busy}
+              >
+                {busy ? "处理中…" : mode === "journal" ? "写进日记" : "解析"}
               </button>
             </div>
           </>
@@ -216,6 +243,30 @@ export function ImportModal({ onClose, onDone }: Props) {
     >
       {step === "input" ? (
         <div className="space-y-3">
+          {/* 先问一句：这份材料是"对话记录"还是"学习笔记" */}
+          <div className="flex gap-2 rounded-xl border border-stone-200 bg-stone-50 p-2">
+            {(
+              [
+                { value: "events", label: "当作对话记录", hint: "抽成日历事件" },
+                { value: "journal", label: "当作学习笔记", hint: "写进当天日记" },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => setMode(item.value)}
+                className={`flex-1 rounded-lg border px-2.5 py-1.5 text-left transition ${
+                  mode === item.value
+                    ? "border-stone-900 bg-white shadow-sm"
+                    : "border-transparent hover:bg-white/60"
+                }`}
+              >
+                <p className="text-[12px] font-medium text-stone-800">{item.label}</p>
+                <p className="text-[11px] text-stone-400">{item.hint}</p>
+              </button>
+            ))}
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"

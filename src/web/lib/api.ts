@@ -186,6 +186,15 @@ export const api = {
       sentToday: number;
     }>("/api/push/quota"),
 
+  appendJournal: (content: string, source?: string) =>
+    request<{ dayKey: string; file: string }>("/api/journal", {
+      method: "POST",
+      body: JSON.stringify({ content, source }),
+    }),
+
+  pickFolder: () =>
+    request<{ path: string | null; cancelled?: boolean }>("/api/pick-folder", { method: "POST" }),
+
   testReminder: () =>
     request<{ sent: boolean; reason?: string }>("/api/push/test-reminder", { method: "POST" }),
 
