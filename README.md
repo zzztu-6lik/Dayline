@@ -191,6 +191,10 @@ npm start
 
 #### 路径一：MCP 客户端——聊天时直接写
 
+点页头「接入 AI」会给你一段**填好你本机绝对路径**的配置，复制走就行：
+
+![接入 AI](docs/mcp.png)
+
 支持 MCP 的客户端（**Claude 桌面版 / ChatGPT 桌面版 Work 模式 / Kimi Work / Cursor / Cherry Studio**）加一段配置就行：
 
 ```json
