@@ -1,12 +1,30 @@
 {
   "name": "dayline",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
+  "license": "MIT",
+  "description": "把 AI 对话里的承诺变成日历上真的会发生的事：冲突先问、到点提醒、每天一篇学习日记。",
+  "keywords": [
+    "calendar",
+    "ai",
+    "mcp",
+    "agent",
+    "local-first",
+    "sqlite",
+    "study-planner"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zzztu-6lik/dayline.git"
+  },
+  "homepage": "https://github.com/zzztu-6lik/dayline#readme",
+  "bugs": {
+    "url": "https://github.com/zzztu-6lik/dayline/issues"
+  },
   "bin": {
     "dayline": "bin/dayline.mjs"
   },
-  "description": "Calendar-first assistant that turns AI conversations into scheduled events.",
   "engines": {
     "node": ">=22.5"
   },

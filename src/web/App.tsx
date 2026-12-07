@@ -15,6 +15,7 @@ import { NoteModal } from "./components/NoteModal.tsx";
 import { StatsModal } from "./components/StatsModal.tsx";
 import { QuickAdd } from "./components/QuickAdd.tsx";
 import { SearchBox } from "./components/SearchBox.tsx";
+import { MonthPicker } from "./components/MonthPicker.tsx";
 
 type ModalState =
   | { kind: "event"; event?: DaylineEvent; dayMs?: number; startMs?: number }
@@ -373,9 +374,15 @@ export default function App() {
       <main className="mx-auto max-w-[1560px] px-5 py-5">
         <div className="mb-4 flex items-end justify-between gap-4">
           <div>
-            <h1 className="text-[22px] font-semibold tracking-tight text-stone-900">
-              {monthLabel(cursor)}
-            </h1>
+            <MonthPicker
+              cursorMs={cursor}
+              label={monthLabel(cursor)}
+              onPick={(year, month) => {
+                const next = new Date(year, month, 1).getTime();
+                setCursor(next);
+                setSelectedDay(startOfDayMs(year === new Date().getFullYear() && month === new Date().getMonth() ? Date.now() : next));
+              }}
+            />
             <p className="mt-0.5 text-[11px] text-stone-400">
               {dateLabel(Date.now())} · 本月 {events.length} 个事件
               {overdue.length > 0 ? ` · ${overdue.length} 个逾期` : ""}
