@@ -1,4 +1,4 @@
-import type { DaylineEvent } from "../../shared/types.ts";
+﻿import type { DaylineEvent } from "../../shared/types.ts";
 
 export type Category = "job" | "study" | "life";
 
@@ -19,7 +19,7 @@ export function chipClass(event: DaylineEvent): string {
   const base =
     "flex w-full items-center gap-1 rounded-md border px-1.5 py-[3px] text-left text-[12px] leading-[1.15] transition";
   if (event.status === "done") {
-    return `${base} border-stone-200 bg-stone-50 text-stone-400 line-through`;
+    return `${base} border-stone-300 bg-stone-100 text-stone-500 line-through`;
   }
   switch (categoryOf(event)) {
     case "job":
@@ -47,5 +47,5 @@ export function sourceLabel(source: string): string {
   if (source.startsWith("import")) return "对话导入";
   if (source === "journal") return "学习日记";
   if (source === "seed") return "示例";
-  return "手动";
+  return "网页添加";
 }

@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DAY_MS, addMonths, dateLabel, dayKeyOf, monthLabel, monthMatrix, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate, ConflictChoice, DaylineEvent, EventDraft, PendingItem } from "../shared/types.ts";
 import type { RepeatRule } from "../shared/recurrence.ts";
@@ -63,6 +63,17 @@ export default function App() {
   // 电脑端提醒：轮询到点的提醒。两条腿走路——
   // 浏览器通知（能弹最好看）+ 页面内横幅（不依赖任何系统设置，一定看得见）
   useEffect(() => {
+    // 设置里点「发一条测试」时，也让这张黑卡片露个脸
+    const onTest = () => {
+      const now = new Date();
+      const line = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")} 开始`;
+      setReminders((current) => [
+        ...current,
+        { id: `test-${Date.now()}`, title: "测试提醒（网页内黑卡片）", line },
+      ]);
+    };
+    window.addEventListener("dayline:test-reminder", onTest);
+
     const tick = () => {
       void api
         .notifyPending()
@@ -82,7 +93,10 @@ export default function App() {
     };
     tick();
     const timer = window.setInterval(tick, 30_000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("dayline:test-reminder", onTest);
+    };
   }, []);
 
   const grid = useMemo(() => monthMatrix(cursor), [cursor]);

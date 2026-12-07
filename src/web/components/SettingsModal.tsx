@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { detectKind, isAcceptablePushInput, type PushKind } from "../../shared/push.ts";
 import { api, authHeaders, type Settings } from "../lib/api";
 import { askNotifyPermission, notifyPermission, notifySupported } from "../lib/notify.ts";
@@ -295,6 +295,8 @@ export function SettingsModal({ onClose, onSaved }: Props) {
                       setMessage({ tone: "err", text: "先点左边的「允许桌面通知」" });
                       return;
                     }
+                    // 同时弹页面内黑卡片，让用户两条通道都看到
+                    window.dispatchEvent(new CustomEvent("dayline:test-reminder"));
                     new Notification("Dayline · 测试通知", {
                       body: "能看到这条，说明电脑端提醒这条路是通的。",
                       tag: `test-${Date.now()}`,
