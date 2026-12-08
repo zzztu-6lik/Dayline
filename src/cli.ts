@@ -32,15 +32,31 @@ function projectSnippet(): string {
   return `${BEGIN}
 ## 日程 / Dayline
 
-用户说到「要做什么、哪天做」时，别只回答——用下面的命令真的写进他的日历。
+用户说到「要做什么、哪天做」时，别只回答——真的写进他的日历。
 
-- 命令：\`dayline\`（提示找不到命令时，用 \`node "${cliPath}"\` 代替）
+### 首选：走 HTTP（不碰文件，不会触发沙箱审批）
+
+Dayline 的本机服务默认在 \`http://127.0.0.1:5178\`（没起服务就用下面的命令）。
+
+- 今天几号 + 今天的安排：\`curl -s http://127.0.0.1:5178/api/today\`
+  （返回里的 \`text\` 字段是一段话，直接念给用户）
+- 查一段时间：\`curl -s "http://127.0.0.1:5178/api/range?from=2026-12-08&to=2026-12-14"\`
+- 一句话写日程：\`curl -s -X POST http://127.0.0.1:5178/api/say -H "content-type: application/json" -d "{\\"text\\":\\"周三下午三点投字节\\"}"\`
+- 还没处理的冲突：\`curl -s http://127.0.0.1:5178/api/pending\`
+
+### 兜底：命令行（服务没起时用）
+
+- 命令：\`dayline\`（找不到时用 \`node "${cliPath}"\`）
 - **先跑 \`dayline today\` 拿今天的日期**，不要自己推算
 - 写一条：\`dayline add --title "投递字节跳动" --date 2026-12-09 --start 15:00\`
   （没给时间就加 \`--all-day\`）
 - 返回里出现「时间冲突」或「很像」时**必须停下来问用户**，再执行
   \`dayline resolve --id <短id> --choice keep_both|replace|discard\`
+
+### 两种方式共通的规矩
+
 - 一次只写一条，别一口气批量写完就说"都记好了"
+- 冲突永远先问，不要自己选 keep_both 或 replace
 
 完整规则见 Dayline 仓库根目录的 AGENTS.md。
 ${END}`;

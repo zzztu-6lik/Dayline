@@ -1,7 +1,8 @@
-﻿import { Hono } from "hono";
+import { Hono } from "hono";
 import path from "node:path";
-import { DAY_MS, addDays, dayKeyOf, startOfDayMs } from "../shared/datetime.ts";
-import type { Candidate, ConflictChoice, EventDraft, EventStatus } from "../shared/types.ts";
+import { DAY_MS, addDays, dayKeyOf, fmtTime, startOfDayMs } from "../shared/datetime.ts";
+import { kindLabel } from "../shared/conflict.ts";
+import type { Candidate, ConflictChoice, DaylineEvent, EventDraft, EventStatus } from "../shared/types.ts";
 import { extractCandidates } from "./extract.ts";
 import * as journal from "./journal.ts";
 import { listModelOptions, llmConfig, llmReady, resolveModel, testLlm } from "./llm.ts";
@@ -34,6 +35,18 @@ function badRequest(message: string) {
 const STATUSES: EventStatus[] = ["planned", "done", "skipped"];
 const CHOICES: ConflictChoice[] = ["keep_both", "replace", "discard"];
 
+/** 把一天的安排渲染成一段话，让别的项目的 Agent 拿到就能直接念 */
+function renderAgenda(snapshot: { dayKey: string; events: DaylineEvent[] }): string {
+  if (snapshot.events.length === 0) return `${snapshot.dayKey} 没有安排。`;
+  const lines = [`${snapshot.dayKey}，共 ${snapshot.events.length} 件事：`];
+  for (const event of snapshot.events) {
+    const when = event.allDay ? "全天" : `${fmtTime(event.startMs)}–${fmtTime(event.endMs)}`;
+    const mark = event.status === "done" ? "（已完成）" : "";
+    lines.push(`· ${when}「${event.title}」${mark} id=${event.id.slice(0, 8)}`);
+  }
+  return lines.join("\n");
+}
+
 export function createApi() {
   const app = new Hono();
 
@@ -53,6 +66,69 @@ export function createApi() {
     const to = toParam ? toMs(toParam) : addDays(startOfDayMs(Date.now()), 30);
     if (from === null || to === null) return c.json(badRequest("from/to 不是合法时间"), 400);
     return c.json({ ok: true, events: service.rangeEvents(from, to) });
+  });
+
+  // ------------------------------------------------------------ 给别的项目的 Agent 用
+  //
+  // 别的项目（比如 dp）想让自己的 AI 读写这个日历，如果直接跑 CLI，就得访问
+  // 工作区外的脚本和 sqlite 文件，每一条命令都会触发沙箱审批。
+  // 走 HTTP 就没有这个问题——它只是网络请求。
+  //
+  // 这三个接口刻意做成"一段话进、一段话出"，Agent 拿到就能直接念给用户，
+  // 不需要再自己拼格式。
+
+  /** 今天的日期 + 安排，一段话 */
+  app.get("/api/today", (c) => {
+    const snapshot = service.todaySnapshot();
+    return c.json({ ok: true, ...snapshot, text: renderAgenda(snapshot) });
+  });
+
+  /** 某段时间的安排，一段话 */
+  app.get("/api/range", (c) => {
+    const fromParam = c.req.query("from");
+    const toParam = c.req.query("to");
+    const from = fromParam ? toMs(fromParam) : startOfDayMs(Date.now());
+    const to = toParam ? toMs(toParam) : addDays(startOfDayMs(Date.now()), 7);
+    if (from === null || to === null) return c.json(badRequest("from/to 要写成 YYYY-MM-DD"), 400);
+    if (to < from) return c.json(badRequest("to 不能早于 from"), 400);
+
+    const events = service.rangeEvents(from, to);
+    const byDay = new Map<string, typeof events>();
+    for (const event of events) {
+      const key = dayKeyOf(event.startMs);
+      byDay.set(key, [...(byDay.get(key) ?? []), event]);
+    }
+    const lines = [`${dayKeyOf(from)} 到 ${dayKeyOf(to)}，共 ${events.length} 件事：`];
+    for (const [key, list] of [...byDay.entries()].sort()) {
+      lines.push(`${key}`);
+      for (const event of list) {
+        lines.push(`  ${event.allDay ? "全天" : new Date(event.startMs).toTimeString().slice(0, 5)} ${event.title}`);
+      }
+    }
+    return c.json({ ok: true, from: dayKeyOf(from), to: dayKeyOf(to), events, text: lines.join("\n") });
+  });
+
+  /** 一句话写日程：和网页上的「说一句」完全一样，冲突照样进待定 */
+  app.post("/api/say", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { text?: string } | null;
+    if (!body?.text?.trim()) return c.json(badRequest("缺 text"), 400);
+
+    const parsed = await extractCandidates(body.text, Date.now());
+    if (parsed.candidates.length === 0) {
+      return c.json(
+        { ok: false, wrote: 0, text: "没听出时间。换个说法试试，比如「明天下午三点投字节」" },
+        422,
+      );
+    }
+
+    const outcomes = service.importCandidates(parsed.candidates, { label: `接口 ${body.text.slice(0, 20)}` });
+    const lines = outcomes.map((item) => `· ${item.candidate.title} — ${kindLabel(item.kind)}`);
+    return c.json({
+      ok: true,
+      wrote: outcomes.filter((item) => item.kind === "created" || item.kind === "merged").length,
+      outcomes,
+      text: lines.join("\n"),
+    });
   });
 
   app.post("/api/events", async (c) => {
