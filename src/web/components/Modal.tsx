@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+﻿import { useEffect, type ReactNode } from "react";
 
 interface Props {
   title: string;
@@ -7,9 +7,11 @@ interface Props {
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** 笔记那种「摊开一本书」的版式：更宽、更高，正文区自己排 */
+  book?: boolean;
 }
 
-export function Modal({ title, subtitle, onClose, children, footer, wide }: Props) {
+export function Modal({ title, subtitle, onClose, children, footer, wide, book }: Props) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -28,8 +30,8 @@ export function Modal({ title, subtitle, onClose, children, footer, wide }: Prop
       <div
         role="dialog"
         aria-modal="true"
-        className={`animate-in relative flex max-h-[88vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-stone-900/5 ${
-          wide ? "max-w-2xl" : "max-w-lg"
+        className={`animate-in relative flex w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-stone-900/5 ${
+          book ? "h-[86vh] max-w-5xl" : wide ? "max-h-[88vh] max-w-2xl" : "max-h-[88vh] max-w-lg"
         }`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-stone-100 px-5 py-4">
@@ -46,7 +48,7 @@ export function Modal({ title, subtitle, onClose, children, footer, wide }: Prop
             ×
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className={book ? "min-h-0 flex-1 overflow-hidden" : "flex-1 overflow-y-auto px-5 py-4"}>{children}</div>
         {footer ? (
           <div className="flex items-center justify-between gap-3 border-t border-stone-100 bg-stone-50/60 px-5 py-3">
             {footer}

@@ -1,4 +1,4 @@
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+﻿import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { dayKeyOf, fmtTime, startOfDayMs } from "../shared/datetime.ts";
 import type { ConflictChoice, DaylineEvent } from "../shared/types.ts";
@@ -162,6 +162,10 @@ export const TOOL_DEFINITIONS = [
           description: "这一段写什么。用户的原话能直接用就直接用，别改写成一堆套话",
         },
         source: { type: "string", description: "谁写的，例如 DSH / Kimi / 豆包，方便以后分辨" },
+        day: {
+          type: "string",
+          description: "写进哪一天（YYYY-MM-DD），不填就是今天。补记昨天的事时才填",
+        },
       },
       required: ["content"],
       additionalProperties: false,
@@ -344,10 +348,11 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       const source = typeof args.source === "string" ? args.source : "对话";
       if (!content.trim()) return text("content 不能为空", true);
 
-      const result = journal.appendJournal({ content, source });
+      const day = typeof args.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(args.day) ? args.day : undefined;
+      const result = journal.appendJournal({ content, source, ...(day ? { dayKey: day } : {}) });
       const shown = result.file.split(/[\\/]/).slice(-3).join("/");
       return text(
-        `✅ 已追加到 ${shown}（${result.dayKey}）\n日历上今天有「学习日记」这条锚点，点它的笔记图标能看到当天全文。`,
+        `✅ 已追加到 ${shown}（${result.dayKey}）\n那天日历上有「学习日记」锚点，点它的笔记图标能看到当天全文。`,
       );
     }
 

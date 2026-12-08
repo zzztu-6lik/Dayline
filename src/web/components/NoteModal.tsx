@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { DaylineEvent } from "../../shared/types.ts";
@@ -8,22 +8,26 @@ import { Modal } from "./Modal.tsx";
 import { NoteIcon } from "./icons.tsx";
 
 const components: Components = {
-  h1: ({ children }) => <h1 className="mb-3 mt-1 text-[17px] font-semibold">{children}</h1>,
-  h2: ({ children }) => (
-    <h2 className="mb-2 mt-5 text-[14px] font-semibold text-stone-800">{children}</h2>
+  h1: ({ children }) => (
+    <h1 className="mb-4 mt-1 text-[22px] font-semibold tracking-tight text-stone-900">{children}</h1>
   ),
-  h3: ({ children }) => <h3 className="mb-1.5 mt-4 text-[13px] font-semibold text-stone-700">{children}</h3>,
-  p: ({ children }) => <p className="my-2 text-[13px] leading-6 text-stone-700">{children}</p>,
+  h2: ({ children }) => (
+    <h2 className="mb-2 mt-7 border-b border-stone-200/70 pb-1.5 text-[16px] font-semibold text-stone-900">
+      {children}
+    </h2>
+  ),
+  h3: ({ children }) => <h3 className="mb-1.5 mt-5 text-[14px] font-semibold text-stone-800">{children}</h3>,
+  p: ({ children }) => <p className="my-3 text-[14px] leading-[1.85] text-stone-700">{children}</p>,
   ul: ({ children }) => (
-    <ul className="my-2 list-disc space-y-1 pl-5 text-[13px] leading-6 text-stone-700">{children}</ul>
+    <ul className="my-3 list-disc space-y-1.5 pl-5 text-[14px] leading-[1.8] text-stone-700">{children}</ul>
   ),
   ol: ({ children }) => (
-    <ol className="my-2 list-decimal space-y-1 pl-5 text-[13px] leading-6 text-stone-700">{children}</ol>
+    <ol className="my-3 list-decimal space-y-1.5 pl-5 text-[14px] leading-[1.8] text-stone-700">{children}</ol>
   ),
   li: ({ children }) => <li className="pl-0.5">{children}</li>,
   strong: ({ children }) => <strong className="font-semibold text-stone-900">{children}</strong>,
   blockquote: ({ children }) => (
-    <blockquote className="my-3 border-l-2 border-stone-300 pl-3 text-[12px] leading-6 text-stone-500">
+    <blockquote className="my-4 rounded-r-lg border-l-3 border-amber-300 bg-amber-50/50 py-1 pl-4 text-[13px] leading-[1.8] text-stone-600">
       {children}
     </blockquote>
   ),
@@ -154,12 +158,21 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
     ? `${dateLabel(event.startMs)} 全天`
     : `${dateLabel(event.startMs)} ${fmtTime(event.startMs)}–${fmtTime(event.endMs)}`;
 
+  const readable = previewContent(content, event.title);
+  const charCount = readable.replace(/\s/g, "").length;
+  // 目录：只认 ## 和 ###，跳不跳转先不做——先让人看清这篇有多长
+  const headings = readable
+    .split(/\r?\n/)
+    .map((line) => line.match(/^(#{2,3})\s+(.+)$/))
+    .filter((match): match is RegExpMatchArray => match !== null)
+    .map((match) => ({ level: match[1].length, text: match[2].trim() }));
+
   return (
     <Modal
       title="学习笔记"
       subtitle={`${event.title} · ${when}`}
       onClose={onClose}
-      wide
+      book
       footer={
         <>
           <div className="flex items-center gap-1">
@@ -238,11 +251,53 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
           onChange={(e) => setContent(e.target.value)}
         />
       ) : exists ? (
-        <article>
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-            {previewContent(content, event.title)}
-          </ReactMarkdown>
-        </article>
+        <div className="flex h-full min-h-0">
+          {/* 左：书脊。放日期、文件、字数、目录，不抢正文的注意力 */}
+          <aside className="hidden w-56 shrink-0 overflow-y-auto border-r border-stone-200/80 bg-stone-50/70 px-4 py-5 md:block">
+            <p className="text-[11px] uppercase tracking-wider text-stone-400">学习笔记</p>
+            <p className="mt-1.5 text-[13px] font-medium leading-5 text-stone-800">{event.title}</p>
+            <p className="mt-1 text-[11px] tabular-nums text-stone-400">{when}</p>
+
+            <dl className="mt-4 space-y-2 text-[11px]">
+              <div>
+                <dt className="text-stone-400">字数</dt>
+                <dd className="tabular-nums text-stone-600">{charCount} 字</dd>
+              </div>
+              <div>
+                <dt className="text-stone-400">文件</dt>
+                <dd className="break-all font-mono text-stone-500">{fileName}</dd>
+              </div>
+            </dl>
+
+            {headings.length > 0 ? (
+              <nav className="mt-5 border-t border-stone-200/80 pt-3">
+                <p className="mb-1.5 text-[11px] uppercase tracking-wider text-stone-400">目录</p>
+                <ul className="space-y-1">
+                  {headings.map((heading, index) => (
+                    <li
+                      key={`${heading}-${index}`}
+                      className={`truncate text-[11px] leading-5 ${
+                        heading.level === 2 ? "text-stone-600" : "pl-3 text-stone-500"
+                      }`}
+                      title={heading.text}
+                    >
+                      {heading.text}
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            ) : null}
+          </aside>
+
+          {/* 右：正文。行宽限制在 62 字符左右，长文才不累 */}
+          <article className="min-w-0 flex-1 overflow-y-auto bg-[#fdfcfa] px-6 py-6 md:px-10 md:py-8">
+            <div className="mx-auto max-w-[62ch]">
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+                {readable}
+              </ReactMarkdown>
+            </div>
+          </article>
+        </div>
       ) : (
         <div className="rounded-xl border border-dashed border-stone-200 px-6 py-12 text-center">
           <NoteIcon className="mx-auto h-6 w-6 text-stone-300" />
