@@ -109,6 +109,9 @@ export function SettingsModal({ onClose, onSaved }: Props) {
   };
 
   /** 把当前表单落库；返回 false 表示校验没过，别继续 */
+  // 本机跑 Ollama / LM Studio 时不需要 key，别显示「未配置」误导人
+  const localModel = /(127\.0\.0\.1|localhost|0\.0\.0\.0)/.test(settings?.llmBaseUrl ?? "");
+
   const persist = async (): Promise<boolean> => {
     if (!settings) return false;
     if (!isAcceptablePushInput(settings.pushUrl)) {
@@ -401,10 +404,10 @@ export function SettingsModal({ onClose, onSaved }: Props) {
               </div>
               <span
                 className={`chip shrink-0 ${
-                  settings.llmApiKeySet ? "bg-emerald-50 text-emerald-700" : "bg-stone-100 text-stone-500"
+                  settings.llmApiKeySet || localModel ? "bg-emerald-50 text-emerald-700" : "bg-stone-100 text-stone-500"
                 }`}
               >
-                {settings.llmApiKeySet ? "已接入" : "未配置"}
+                {localModel ? "本地模型" : settings.llmApiKeySet ? "已接入" : "未配置"}
               </span>
             </div>
 

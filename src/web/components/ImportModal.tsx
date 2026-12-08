@@ -295,7 +295,7 @@ export function ImportModal({ onClose, onDone }: Props) {
             />
             <input
               className="input h-8 w-56 text-xs"
-              placeholder="来源，如 字节跳动.md"
+              placeholder="来源，如 对话.md"
               value={sourceRef}
               onChange={(e) => setSourceRef(e.target.value)}
               disabled={files.length > 0}
