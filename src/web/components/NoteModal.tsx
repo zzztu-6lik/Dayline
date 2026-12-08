@@ -1,4 +1,4 @@
-﻿import { isValidElement, useEffect, useState, type ReactNode } from "react";
+import { isValidElement, useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { DaylineEvent } from "../../shared/types.ts";
@@ -24,6 +24,24 @@ export function headingId(text: string): string {
       .replace(/^-+|-+$/g, "")
       .slice(0, 48) || "section"
   );
+}
+
+/**
+ * 去掉行内 markdown 标记，只留人看得懂的文字。
+ *
+ * 目录的标题和 id 都要用这个结果：标题里带 `代码` 或 **加粗** 时，
+ * 渲染后的文本和源码长得不一样，两边算出来的 id 会对不上，
+ * 点了目录就跳不过去（真实踩过的坑）。
+ */
+export function stripInlineMarkdown(text: string): string {
+  return text
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/(\*|_)(.+?)\1/g, "$2")
+    .replace(/~~(.+?)~~/g, "$1")
+    .replace(/`/g, "")
+    .trim();
 }
 
 const components: Components = {
@@ -206,7 +224,7 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
     .map((line) => line.match(/^(#{2,3})\s+(.+)$/))
     .filter((match): match is RegExpMatchArray => match !== null)
     .map((match) => {
-      const text = match[2].trim();
+      const text = stripInlineMarkdown(match[2]);
       const base = headingId(text);
       // 同名标题会撞 id，加个序号区分
       const count = seen.get(base) ?? 0;

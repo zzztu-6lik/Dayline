@@ -120,3 +120,18 @@ describe("学习日记按 AI 分块", () => {
     expect(dsh.indexOf("新的")).toBeLessThan(dsh.indexOf("## Kimi"));
   });
 });
+
+describe("笔记目录的标题清洗", () => {
+  it("去掉行内代码和加粗标记", async () => {
+    const { stripInlineMarkdown, headingId } = await import("../src/web/components/NoteModal.tsx");
+    expect(stripInlineMarkdown("【易】场景 1：`a, b = b, a` 为什么不用临时变量")).toBe(
+      "【易】场景 1：a, b = b, a 为什么不用临时变量",
+    );
+    expect(stripInlineMarkdown("**重点**：~~旧~~ 内容")).toBe("重点：旧 内容");
+    expect(stripInlineMarkdown("看 [文档](https://x.y) 那里")).toBe("看 文档 那里");
+    // 目录 id 必须和渲染后的纯文本算出来的一致
+    expect(headingId(stripInlineMarkdown("`_coerce` 为什么"))).toBe(headingId("_coerce 为什么")).toBe(
+      headingId("coerce 为什么"),
+    );
+  });
+});
