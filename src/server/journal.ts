@@ -31,7 +31,8 @@ export function journalPath(dayKey: string): string {
   return full;
 }
 
-const HEADER = (dayKey: string) => `# ${dayKey} 学习日记\n\n> 由 Dayline 在对话里自动追加；一天一个文件，只追加不覆盖。\n`;
+const HEADER = (dayKey: string) =>
+  `# ${dayKey} 学习日记\n\n> 一天一个文件，按 AI 分块；只追加不覆盖。\n`;
 
 export function readJournal(dayKey: string): string {
   const file = journalPath(dayKey);
@@ -45,7 +46,7 @@ function clock(nowMs: number): string {
 
 export interface JournalEntry {
   content: string;
-  /** 哪个 AI / 哪次对话写的，方便以后分辨 */
+  /** 哪个 AI / 哪次对话写的，也用它当块标题 */
   source?: string;
   dayKey?: string;
   nowMs?: number;
@@ -60,8 +61,14 @@ export interface JournalResult {
 }
 
 /**
- * 追加一条。同一分钟内同名来源再写一次会合并进上一段，
- * 避免 AI 一句话拆成五次调用时刷出一屏小标题。
+ * 把新内容塞进 `## <来源>` 这一块的末尾；没有这一块就新建。
+ *
+ * 为什么按 AI 分块、而不是按时间平铺：
+ * 同一天里 DSH 说两段、Kimi 说一段，平铺出来是三个时间戳小标题，
+ * 回看时根本拼不出"这一天学了什么"。按 AI 分块后，同一个 AI 的东西
+ * 再散也堆在自己那一块里，不同 AI 互不覆盖。
+ *
+ * 别人的块永远不动——这是硬规则，不给开关。
  */
 export function appendJournal(entry: JournalEntry): JournalResult {
   const now = entry.nowMs ?? Date.now();
@@ -70,30 +77,38 @@ export function appendJournal(entry: JournalEntry): JournalResult {
   if (!content) throw new Error("内容不能为空");
 
   const source = (entry.source ?? "对话").trim() || "对话";
-  const stamp = clock(now);
-  const block = `\n## ${stamp} · ${source}\n\n${content}\n`;
+  const heading = `## ${source}`;
 
   const file = journalPath(dayKey);
   fs.mkdirSync(path.dirname(file), { recursive: true });
 
-  if (!fs.existsSync(file)) {
-    fs.writeFileSync(file, `${HEADER(dayKey)}${block}`, "utf8");
-  } else {
-    const current = fs.readFileSync(file, "utf8");
-    const lastHeading = `## ${stamp} · ${source}`;
-    // 同一分钟、同一来源：并进上一段，不新起标题
-    if (current.includes(lastHeading)) {
-      const next = `${current.replace(/\s+$/, "")}\n\n${content}\n`;
-      fs.writeFileSync(file, next, "utf8");
-    } else {
-      fs.writeFileSync(file, `${current.replace(/\s+$/, "")}\n${block}`, "utf8");
-    }
-  }
+  const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : HEADER(dayKey);
+  fs.writeFileSync(file, insertIntoBlock(current, heading, content), "utf8");
 
   // 日历上留一个全天事件当"锚点"，一天只有一条，反复写不会变多
   const eventId = ensureJournalEvent(dayKey, file, content);
 
-  return { dayKey, file, appended: block.trim(), eventId };
+  return { dayKey, file, appended: `${heading}\n\n${content}`, eventId };
+}
+
+/** 纯字符串操作，方便单独测 */
+export function insertIntoBlock(text: string, heading: string, content: string): string {
+  const marker = `\n${heading}\n`;
+  const at = text.indexOf(marker);
+
+  if (at === -1) {
+    return `${text.replace(/\s+$/, "")}\n\n${heading}\n\n${content}\n`;
+  }
+
+  // 这一块的结尾 = 下一个 `## ` 标题之前
+  const bodyStart = at + marker.length;
+  const rest = text.slice(bodyStart);
+  const nextHeading = rest.search(/\n## /);
+  const bodyEnd = nextHeading === -1 ? text.length : bodyStart + nextHeading + 1;
+
+  const before = text.slice(0, bodyEnd).replace(/\s+$/, "");
+  const after = text.slice(bodyEnd);
+  return `${before}\n\n${content}\n${after}`;
 }
 
 const JOURNAL_TAG = "学习";

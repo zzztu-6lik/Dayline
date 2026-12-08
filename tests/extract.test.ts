@@ -93,3 +93,30 @@ describe("模型抽不出来时退回规则", () => {
     expect(res.engine).toBe("rule");
   });
 });
+
+describe("学习日记按 AI 分块", () => {
+  it("同一来源写两次，堆在自己那一块里", async () => {
+    const { insertIntoBlock } = await import("../src/server/journal.ts");
+    const once = insertIntoBlock("# 2026-12-08 学习日记\n\n> 说明\n", "## DSH", "第一段");
+    const twice = insertIntoBlock(once, "## DSH", "第二段");
+    expect(twice).toContain("## DSH\n\n第一段\n\n第二段");
+    expect(twice.match(/## DSH/g)?.length).toBe(1);
+  });
+
+  it("不同来源各占一块，互不覆盖", async () => {
+    const { insertIntoBlock } = await import("../src/server/journal.ts");
+    let text = insertIntoBlock("# 日记\n", "## DSH", "DSH 的内容");
+    text = insertIntoBlock(text, "## Kimi", "Kimi 的内容");
+    expect(text).toContain("## DSH\n\nDSH 的内容");
+    expect(text).toContain("## Kimi\n\nKimi 的内容");
+  });
+
+  it("往已有块里追加，不会掉到别人块里去", async () => {
+    const { insertIntoBlock } = await import("../src/server/journal.ts");
+    let text = insertIntoBlock("# 日记\n", "## DSH", "旧的");
+    text = insertIntoBlock(text, "## Kimi", "Kimi 的");
+    text = insertIntoBlock(text, "## DSH", "新的");
+    const dsh = text.slice(text.indexOf("## DSH"));
+    expect(dsh.indexOf("新的")).toBeLessThan(dsh.indexOf("## Kimi"));
+  });
+});
