@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+﻿import { isValidElement, useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { DaylineEvent } from "../../shared/types.ts";
@@ -7,16 +7,45 @@ import { api } from "../lib/api.ts";
 import { Modal } from "./Modal.tsx";
 import { NoteIcon } from "./icons.tsx";
 
+/** 从 React 子节点里抠出纯文本（标题里可能含代码、加粗） */
+function toText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(toText).join("");
+  if (isValidElement(node)) return toText((node.props as { children?: ReactNode }).children);
+  return "";
+}
+
+/** 标题 → 锚点 id。中文原样留着，标点和空格折成短横线 */
+export function headingId(text: string): string {
+  return (
+    text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || "section"
+  );
+}
+
 const components: Components = {
   h1: ({ children }) => (
     <h1 className="mb-4 mt-1 text-[22px] font-semibold tracking-tight text-stone-900">{children}</h1>
   ),
   h2: ({ children }) => (
-    <h2 className="mb-2 mt-7 border-b border-stone-200/70 pb-1.5 text-[16px] font-semibold text-stone-900">
+    <h2
+      id={headingId(toText(children))}
+      className="mb-2 mt-7 scroll-mt-4 border-b border-stone-200/70 pb-1.5 text-[16px] font-semibold text-stone-900"
+    >
       {children}
     </h2>
   ),
-  h3: ({ children }) => <h3 className="mb-1.5 mt-5 text-[14px] font-semibold text-stone-800">{children}</h3>,
+  h3: ({ children }) => (
+    <h3
+      id={headingId(toText(children))}
+      className="mb-1.5 mt-5 scroll-mt-4 text-[14px] font-semibold text-stone-800"
+    >
+      {children}
+    </h3>
+  ),
   p: ({ children }) => <p className="my-3 text-[14px] leading-[1.85] text-stone-700">{children}</p>,
   ul: ({ children }) => (
     <ul className="my-3 list-disc space-y-1.5 pl-5 text-[14px] leading-[1.8] text-stone-700">{children}</ul>
@@ -158,14 +187,32 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
     ? `${dateLabel(event.startMs)} 全天`
     : `${dateLabel(event.startMs)} ${fmtTime(event.startMs)}–${fmtTime(event.endMs)}`;
 
+  /** 点目录跳到正文里对应的标题。滚的是正文容器，不是整个页面 */
+  const jumpTo = (id: string) => {
+    const target = document.getElementById(id);
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    setActiveHeading(id);
+  };
+
+  const [activeHeading, setActiveHeading] = useState<string | null>(null);
+
   const readable = previewContent(content, event.title);
   const charCount = readable.replace(/\s/g, "").length;
   // 目录：只认 ## 和 ###，跳不跳转先不做——先让人看清这篇有多长
+  const seen = new Map<string, number>();
   const headings = readable
     .split(/\r?\n/)
     .map((line) => line.match(/^(#{2,3})\s+(.+)$/))
     .filter((match): match is RegExpMatchArray => match !== null)
-    .map((match) => ({ level: match[1].length, text: match[2].trim() }));
+    .map((match) => {
+      const text = match[2].trim();
+      const base = headingId(text);
+      // 同名标题会撞 id，加个序号区分
+      const count = seen.get(base) ?? 0;
+      seen.set(base, count + 1);
+      return { level: match[1].length, text, id: count === 0 ? base : `${base}-${count}` };
+    });
 
   return (
     <Modal
@@ -272,16 +319,19 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
             {headings.length > 0 ? (
               <nav className="mt-5 border-t border-stone-200/80 pt-3">
                 <p className="mb-1.5 text-[11px] uppercase tracking-wider text-stone-400">目录</p>
-                <ul className="space-y-1">
+                <ul className="space-y-0.5">
                   {headings.map((heading, index) => (
-                    <li
-                      key={`${heading}-${index}`}
-                      className={`truncate text-[11px] leading-5 ${
-                        heading.level === 2 ? "text-stone-600" : "pl-3 text-stone-500"
-                      }`}
-                      title={heading.text}
-                    >
-                      {heading.text}
+                    <li key={`${heading.id}-${index}`}>
+                      <button
+                        type="button"
+                        title={heading.text}
+                        onClick={() => jumpTo(heading.id)}
+                        className={`block w-full truncate rounded px-1.5 py-1 text-left text-[11px] leading-5 transition ${activeHeading === heading.id ? "bg-white font-medium text-stone-900 shadow-sm" : "text-stone-600 hover:bg-white hover:text-stone-900"} ${
+                          heading.level === 3 ? "pl-4" : ""
+                        }`}
+                      >
+                        {heading.text}
+                      </button>
                     </li>
                   ))}
                 </ul>
