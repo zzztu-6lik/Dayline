@@ -384,6 +384,35 @@ export function ruleExtract(text: string, nowMs = Date.now()): Candidate[] {
 
     if (line.startsWith("#") || line.length > 200) continue;
 
+    // 一行里塞了好几件事（「12.12号…，18号…，22号…」）：
+    // 按逗号/分号/顿号切开，每段各有日期就各算一条。
+    // 只有一段带日期时不切，避免把「开会，讨论预算」拆成两条。
+    const segments = line.split(/[，,；;、]/).map((s) => s.trim()).filter(Boolean);
+    if (segments.length > 1 && segments.filter((s) => findDate(s, anchor)).length > 1) {
+      for (const segment of segments) {
+        const date = findDate(segment, anchor);
+        if (!date) continue;
+        const time = findTime(segment, date.ms);
+        const clause = pickClause(segment, [date.matched, ...(time?.matched ?? [])]);
+        const title = cleanTitle(clause, [date.matched, ...(time?.matched ?? [])], time === null);
+        if (!title || title.length < 2) continue;
+        const startMs = time ? time.startMs : startOfDayMs(date.ms);
+        const key = `${title}@${startMs}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({
+          title,
+          startMs,
+          endMs: time?.endMs ?? null,
+          allDay: time === null,
+          notes: "",
+          confidence: Math.min(0.95, date.confidence * (time ? 0.95 : 0.72)),
+          evidence: segment,
+        });
+      }
+      continue;
+    }
+
     const date = findDate(line, anchor);
     if (!date) continue;
 

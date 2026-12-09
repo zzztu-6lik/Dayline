@@ -171,3 +171,24 @@ describe("口语里的日期和时间写法", () => {
     expect(c.allDay).toBe(true);
   });
 });
+
+describe("一行里塞多件事", () => {
+  it("逗号分隔、每段都有日期，各自成一条", async () => {
+    const { ruleExtract } = await import("../src/server/extract.ts");
+    const list = ruleExtract(
+      "12.12号15点到17:25英语六级，18号下午两点模拟赛，22号上午10点开组会",
+      new Date(2026, 11, 9, 10).getTime(),
+    );
+    expect(list.map((c) => c.title)).toEqual(["英语六级", "模拟赛", "开组会"]);
+    expect(new Date(list[0].startMs).getDate()).toBe(12);
+    expect(new Date(list[1].startMs).getDate()).toBe(18);
+    expect(new Date(list[2].startMs).getDate()).toBe(22);
+  });
+
+  it("只有一段带日期时不拆（开会，讨论预算）", async () => {
+    const { ruleExtract } = await import("../src/server/extract.ts");
+    const list = ruleExtract("12月20日下午三点开会，讨论预算和排期", new Date(2026, 11, 9, 10).getTime());
+    expect(list.length).toBe(1);
+    expect(list[0].title).toBe("开会");
+  });
+});
