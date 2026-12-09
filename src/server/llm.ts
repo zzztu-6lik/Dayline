@@ -1,4 +1,4 @@
-﻿import { getSettings } from "./settings.ts";
+import { getSettings } from "./settings.ts";
 
 export interface LlmConfig {
   baseUrl: string;
@@ -41,22 +41,8 @@ export interface LlmTestResult {
   model: string;
   reply?: string;
   error?: string;
-  /** 本地端点（Ollama）顺带列出已装的模型，方便界面里直接选 */
+  /** 这个端点能用的模型名（云端走 /v1/models，本地走 Ollama），方便界面里点选 */
   models?: string[];
-}
-
-async function listLocalModels(baseUrl: string): Promise<string[] | undefined> {
-  if (!isLocalEndpoint(baseUrl)) return undefined;
-  try {
-    const origin = new URL(/^https?:\/\//i.test(baseUrl) ? baseUrl : `http://${baseUrl}`).origin;
-    const res = await fetch(`${origin}/api/tags`, { signal: AbortSignal.timeout(3000) });
-    if (!res.ok) return undefined;
-    const data = (await res.json()) as { models?: { name?: string }[] };
-    const names = (data.models ?? []).map((m) => m.name).filter((n): n is string => Boolean(n));
-    return names.length ? names : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 /** 本机 Ollama 的默认地址；如果用户把接口地址配成了本地，就用他配的那个 */
@@ -111,9 +97,59 @@ export async function resolveModel(id: string | undefined): Promise<LlmConfig | 
   return llmConfig(); // auto 或没传：按设置来
 }
 
+/**
+ * 拉一份这个端点能用的模型名。
+ *
+ * 两种协议都要认：
+ *   - 云端（DeepSeek / Kimi / OpenAI / 中转站）：GET {base}/models，带 Bearer
+ *   - 本机 Ollama：GET {origin}/api/tags
+ *
+ * 以前只处理第二种，所以填云端 API 时界面里永远列不出模型，得手打模型名。
+ */
+async function fetchModelNames(baseUrl: string, apiKey?: string): Promise<string[] | undefined> {
+  const raw = /^https?:\/\//i.test(baseUrl) ? baseUrl : `http://${baseUrl}`;
+  const base = raw.replace(/\/+$/, "");
+
+  try {
+    const url = base.endsWith("/v1") ? `${base}/models` : `${base}/v1/models`;
+    const res = await fetch(url, {
+      headers: apiKey ? { authorization: `Bearer ${apiKey}` } : {},
+      signal: AbortSignal.timeout(6000),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { data?: { id?: string }[] };
+      const names = (data.data ?? [])
+        .map((m) => m.id)
+        .filter((id): id is string => Boolean(id))
+        .sort();
+      if (names.length) return names;
+    }
+  } catch {
+    /* 换 Ollama 那条路 */
+  }
+
+  if (!isLocalEndpoint(base)) return undefined;
+  try {
+    const origin = new URL(base).origin;
+    const res = await fetch(`${origin}/api/tags`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as { models?: { name?: string }[] };
+    const names = (data.models ?? []).map((m) => m.name).filter((n): n is string => Boolean(n));
+    return names.length ? names : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function listLocalModels(baseUrl: string): Promise<string[] | undefined> {
+  if (!isLocalEndpoint(baseUrl)) return undefined;
+  return fetchModelNames(baseUrl);
+}
+
 /** 界面上的「测试连接」：真的发一句话过去，通不通当场知道 */
 export async function testLlm(config: LlmConfig): Promise<LlmTestResult> {
-  const models = await listLocalModels(config.baseUrl);
+  // 云端和本地都试着列一下模型，界面上就能直接点选
+  const models = await fetchModelNames(config.baseUrl, config.apiKey);
   try {
     const reply = await chatText(
       "你是一个连通性测试助手，只回复两个字。",

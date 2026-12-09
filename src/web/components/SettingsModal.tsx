@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { detectKind, isAcceptablePushInput, type PushKind } from "../../shared/push.ts";
 import { api, authHeaders, type Settings } from "../lib/api";
 import { askNotifyPermission, notifyPermission, notifySupported } from "../lib/notify.ts";
@@ -397,9 +397,11 @@ export function SettingsModal({ onClose, onSaved }: Props) {
           <section className="rounded-xl border border-stone-200 p-3">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-[13px] font-medium text-stone-800">AI 模型</p>
-                <p className="mt-0.5 text-[11px] text-stone-400">
-                  用来把对话整理成事件、把素材写成学习笔记。不填就只用规则解析
+                <p className="text-[13px] font-medium text-stone-800">解析模型（可选）</p>
+                <p className="mt-0.5 text-[11px] leading-5 text-stone-400">
+                  只干一件事：把「下周三左右投简历」这种模糊说法解析成日程。
+                  <br />
+                  笔记是你的 AI 客户端自己写的，不经过这里。
                 </p>
               </div>
               <span
@@ -443,6 +445,31 @@ export function SettingsModal({ onClose, onSaved }: Props) {
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { name: "DeepSeek（推荐）", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat" },
+                      { name: "Kimi", baseUrl: "https://api.moonshot.cn/v1", model: "moonshot-v1-8k" },
+                      { name: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+                      { name: "本机 Ollama（不联网）", baseUrl: "http://127.0.0.1:11434/v1", model: "qwen3:8b" },
+                    ] as const
+                  ).map((preset) => (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      onClick={() =>
+                        patch({ llmBaseUrl: preset.baseUrl, llmModel: preset.model })
+                      }
+                      className="rounded-md border border-stone-200 px-2 py-0.5 text-[10px] text-stone-500 transition hover:border-stone-400 hover:text-stone-800"
+                    >
+                      {preset.name}
+                    </button>
+                  ))}
+                  <span className="text-[10px] leading-5 text-stone-400">
+                    中转站就自己填地址，模型名点「测试连接」会列出来
+                  </span>
+                </div>
+
                 <div>
                   <label className="label" htmlFor="llm-base">
                     接口地址
@@ -513,7 +540,9 @@ export function SettingsModal({ onClose, onSaved }: Props) {
               </li>
             </ul>
             <p className="mt-2 text-[11px] text-stone-400">
-              密钥只存在本机的 data/dayline.db，界面里读不回来；填了之后导入对话会走模型理解。
+              密钥只存在本机的 data/dayline.db，界面里读不回来。
+              <br />
+              规则能解析的句子不联网；只有规则抽不出时，才会把那一句发给模型。
             </p>
           </section>
 

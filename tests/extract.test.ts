@@ -144,8 +144,9 @@ describe("口语里的日期和时间写法", () => {
     expect(c.title).toBe("英语六级");
     const d = new Date(c.startMs);
     expect([d.getMonth() + 1, d.getDate(), d.getHours()]).toEqual([12, 12, 15]);
-    expect(new Date(c.endMs).getHours()).toBe(17);
-    expect(new Date(c.endMs).getMinutes()).toBe(25);
+    expect(c.endMs).not.toBeNull();
+    const end = new Date(c.endMs as number);
+    expect([end.getHours(), end.getMinutes()]).toEqual([17, 25]);
   });
 
   it("只给日号，月份按最近的将来算", async () => {
