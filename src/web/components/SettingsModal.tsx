@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { detectKind, isAcceptablePushInput, type PushKind } from "../../shared/push.ts";
 import { api, authHeaders, type Settings } from "../lib/api";
 import { askNotifyPermission, notifyPermission, notifySupported } from "../lib/notify.ts";
@@ -628,13 +628,18 @@ export function SettingsModal({ onClose, onSaved }: Props) {
 
           <section className="rounded-xl border border-stone-200 p-3">
             <div className="flex items-center justify-between">
-              <p className="text-[13px] font-medium text-stone-800">手机访问</p>
+              <p className="text-[13px] font-medium text-stone-800">
+                局域网访问
+                <span className="ml-1.5 rounded bg-stone-100 px-1 py-0.5 text-[10px] font-normal text-stone-500">
+                  v2 会做成手机 App
+                </span>
+              </p>
               <span
                 className={`chip ${
                   lan?.enabled ? "bg-emerald-50 text-emerald-700" : "bg-stone-100 text-stone-500"
                 }`}
               >
-                {lan?.enabled ? "已开启" : "未开启"}
+                {lan?.enabled ? "已开启" : "关着"}
               </span>
             </div>
             {lan?.enabled ? (
@@ -650,11 +655,16 @@ export function SettingsModal({ onClose, onSaved }: Props) {
                 </p>
               </div>
             ) : (
-              <p className="mt-1 text-[11px] leading-5 text-stone-400">
-                默认只允许本机访问。想让手机打开，在 <code className="rounded bg-stone-100 px-1">.env</code> 里加{' '}
-                <code className="rounded bg-stone-100 px-1">DAYLINE_LAN=1</code> 后重启；会自动生成一个访问码，
-                没有码的人连不上你的日历。
-              </p>
+              <div className="mt-1 space-y-1">
+                <p className="text-[11px] leading-5 text-stone-400">
+                  默认只允许本机访问。想在手机上先看看，在 <code className="rounded bg-stone-100 px-1">.env</code> 里加{' '}
+                  <code className="rounded bg-stone-100 px-1">DAYLINE_LAN=1</code> 后重启，会自动生成访问码。
+                  手机和电脑要连同一个 Wi-Fi（或电脑连手机热点），地址在下面。
+                </p>
+                <p className="text-[11px] leading-5 text-stone-400">
+                  数据只有一份，就在这台电脑上：手机只是浏览器，不开自己的库，你在这边改完刷新手机就能看到。
+                </p>
+              </div>
             )}
           </section>
 
