@@ -1,4 +1,4 @@
-import type {
+﻿import type {
   Candidate,
   ClassifyKind,
   ConflictChoice,
@@ -168,10 +168,10 @@ export const api = {
       body: JSON.stringify({ choice }),
     }),
 
-  parseTranscript: (text: string, modelId?: string) =>
+  parseTranscript: (text: string, modelId?: string, ruleFirst = false) =>
     request<ParseResponse>("/api/import/parse", {
       method: "POST",
-      body: JSON.stringify({ text, modelId }),
+      body: JSON.stringify({ text, modelId, ruleFirst }),
     }),
 
   models: () => request<{ options: ModelOption[] }>("/api/models"),

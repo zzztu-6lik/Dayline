@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import type { Candidate } from "../../shared/types.ts";
 import { api } from "../lib/api.ts";
 
@@ -29,7 +29,8 @@ export function QuickAdd({ onCandidates, onEmpty }: Props) {
     if (!value || busy) return;
     setBusy(true);
     try {
-      const parsed = await api.parseTranscript(value);
+      // ruleFirst：一句话输入先走规则解析，毫秒级出结果；抽不出才叫模型
+      const parsed = await api.parseTranscript(value, undefined, true);
       if (parsed.candidates.length === 0) {
         onEmpty("没听出时间。补一句「明天下午三点」这种说法再试");
         return;

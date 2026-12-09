@@ -135,3 +135,38 @@ describe("笔记目录的标题清洗", () => {
     expect(headingId(stripInlineMarkdown("`a, b` 为什么"))).toBe(headingId("a, b 为什么"));
   });
 });
+
+describe("口语里的日期和时间写法", () => {
+  it("12.12 这种点号日期", async () => {
+    const { ruleExtract } = await import("../src/server/extract.ts");
+    const c = ruleExtract("12.12号15点到17:25英语六级")[0];
+    expect(c).toBeTruthy();
+    expect(c.title).toBe("英语六级");
+    const d = new Date(c.startMs);
+    expect([d.getMonth() + 1, d.getDate(), d.getHours()]).toEqual([12, 12, 15]);
+    expect(new Date(c.endMs).getHours()).toBe(17);
+    expect(new Date(c.endMs).getMinutes()).toBe(25);
+  });
+
+  it("只给日号，月份按最近的将来算", async () => {
+    const { ruleExtract } = await import("../src/server/extract.ts");
+    const c = ruleExtract("18号下午两点模拟赛", new Date(2026, 11, 9, 10).getTime())[0];
+    expect(c.title).toBe("模拟赛");
+    const d = new Date(c.startMs);
+    expect([d.getMonth() + 1, d.getDate(), d.getHours()]).toEqual([12, 18, 14]);
+  });
+
+  it("上午 10 点这种中文时段", async () => {
+    const { ruleExtract } = await import("../src/server/extract.ts");
+    const c = ruleExtract("22号上午10点开组会", new Date(2026, 11, 9, 10).getTime())[0];
+    expect(c.title).toBe("开组会");
+    expect(new Date(c.startMs).getHours()).toBe(10);
+  });
+
+  it("只说时段不说几点，标题里不留「下午」", async () => {
+    const { ruleExtract } = await import("../src/server/extract.ts");
+    const c = ruleExtract("明天下午投星野科技", new Date(2026, 11, 9, 10).getTime())[0];
+    expect(c.title).toBe("投星野科技");
+    expect(c.allDay).toBe(true);
+  });
+});

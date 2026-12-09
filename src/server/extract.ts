@@ -1,4 +1,4 @@
-import { DAY_MS, addDays, dayKeyOf, localDateTime, startOfDayMs } from "../shared/datetime.ts";
+﻿import { DAY_MS, addDays, dayKeyOf, localDateTime, startOfDayMs } from "../shared/datetime.ts";
 import type { Candidate } from "../shared/types.ts";
 import { chatJson, extractJsonBlock, llmConfig, type LlmConfig } from "./llm.ts";
 
@@ -66,6 +66,40 @@ export function findDate(line: string, nowMs: number): DateHint | null {
     };
   }
 
+  // 「12.12」「12.12号」——点号当分隔的简写，手机上打字最常见
+  // 后面不能紧跟字母或数量单位，否则「QPS 从 1.2k 提到 4k」会被当成 1 月 2 日
+  const dotted = line.match(/(?<![\d.A-Za-z])(\d{1,2})\s*[.．]\s*(\d{1,2})(?:\s*[日号])?(?!\s*(?:[A-Za-z]|万|千|百|%))/);
+  if (dotted) {
+    const month = Number(dotted[1]);
+    const day = Number(dotted[2]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return {
+        ms: localDateMs(new Date(nowMs).getFullYear(), month, day),
+        matched: dotted[0],
+        confidence: 0.9,
+      };
+    }
+  }
+
+  // 「18号」「22日」——只给日，月份按最近的将来算（过了就下个月）
+  const dayOnly = line.match(/(?<![\d.\-/月])(\d{1,2})\s*[日号]/);
+  if (dayOnly) {
+    const day = Number(dayOnly[1]);
+    if (day >= 1 && day <= 31) {
+      const now = new Date(nowMs);
+      let year = now.getFullYear();
+      let month = now.getMonth() + 1;
+      if (day < now.getDate()) {
+        month += 1;
+        if (month > 12) {
+          month = 1;
+          year += 1;
+        }
+      }
+      return { ms: localDateMs(year, month, day), matched: dayOnly[0], confidence: 0.75 };
+    }
+  }
+
   for (const [word, offset] of Object.entries(RELATIVE_DAYS)) {
     if (line.includes(word)) {
       return {
@@ -109,42 +143,94 @@ function normalizeHour(hour: number, meridiem?: string): number {
   return hour;
 }
 
-/** 同一天内找开始时间，顺带认 15:00-16:00 这种区间。 */
+/** 认出「15:00」「下午三点」「9点半」这类时间写法，返回小时和分钟 */
+const COLON_ATOM = /(上午|早上|早晨|中午|下午|傍晚|晚上|夜里|凌晨)?\s*(\d{1,2})\s*[:：]\s*(\d{2})/;
+const CJK_ATOM =
+  /(上午|早上|早晨|中午|下午|傍晚|晚上|夜里|凌晨)?\s*([一二三四五六七八九十两]{1,3}|\d{1,2})\s*[点時时]\s*(半|一刻|([一二三四五六七八九十]{1,3}|\d{1,2})\s*分?)?/;
+/** 区间后半段：到 / 至 / - / ~ */
+const RANGE_TAIL = /^\s*[-~—–到至]\s*(上午|早上|早晨|中午|下午|傍晚|晚上|夜里|凌晨)?\s*([一二三四五六七八九十两]{1,3}|\d{1,2})\s*(?:[:：]\s*(\d{2})|([点時时])\s*(半|一刻|([一二三四五六七八九十]{1,3}|\d{1,2})\s*分?)?)/;
+
+interface Atom {
+  index: number;
+  length: number;
+  hour: number;
+  minute: number;
+  meridiem?: string;
+}
+
+function atomFromColon(m: RegExpMatchArray): Atom {
+  return {
+    index: m.index ?? 0,
+    length: m[0].length,
+    hour: normalizeHour(Number(m[2]), m[1]),
+    minute: Number(m[3]),
+    meridiem: m[1],
+  };
+}
+
+function atomFromCjk(m: RegExpMatchArray): Atom | null {
+  const raw = cnToNumber(m[2]);
+  if (raw === null) return null;
+  const minute = m[3] === "半" ? 30 : m[3] === "一刻" ? 15 : m[4] ? (cnToNumber(m[4]) ?? 0) : 0;
+  return {
+    index: m.index ?? 0,
+    length: m[0].length,
+    hour: normalizeHour(raw, m[1]),
+    minute,
+    meridiem: m[1],
+  };
+}
+
+/**
+ * 同一天内找开始时间，顺带认 15:00-16:00 / 15点到17:25 这种区间。
+ *
+ * 关键：**取句子里最靠前的时间**当开始时间。
+ * 以前是先找冒号写法，导致「15点到17:25」被当成「从 17:25 开始」。
+ */
 export function findTime(line: string, dateMs: number): TimeHint | null {
-  const colon = line.match(/(上午|早上|早晨|中午|下午|傍晚|晚上|夜里|凌晨)?\s*(\d{1,2})\s*[:：]\s*(\d{2})/);
-  if (colon) {
-    const start = localDateTime(
-      dayKeyOf(dateMs),
-      `${String(normalizeHour(Number(colon[2]), colon[1])).padStart(2, "0")}:${colon[3]}`,
-    );
-    const range = line
-      .slice(colon.index! + colon[0].length)
-      .match(/^\s*[-~—到至]\s*(\d{1,2})\s*[:：]\s*(\d{2})/);
-    const end = range
-      ? localDateTime(
-          dayKeyOf(dateMs),
-          `${String(normalizeHour(Number(range[1]), colon[1])).padStart(2, "0")}:${range[2]}`,
-        )
-      : null;
-    return { startMs: start, endMs: end, matched: range ? [colon[0] + range[0], range[0], colon[0]] : [colon[0]] };
-  }
-
-  const cjk = line.match(
-    /(上午|早上|早晨|中午|下午|傍晚|晚上|夜里|凌晨)?\s*([一二三四五六七八九十两]{1,3}|\d{1,2})\s*[点時时]\s*(半|一刻|([一二三四五六七八九十]{1,3}|\d{1,2})\s*分?)?/,
-  );
+  const atoms: Atom[] = [];
+  const colon = line.match(COLON_ATOM);
+  if (colon) atoms.push(atomFromColon(colon));
+  const cjk = line.match(CJK_ATOM);
   if (cjk) {
-    const rawHour = cnToNumber(cjk[2]);
-    if (rawHour === null) return null;
-    const hour = normalizeHour(rawHour, cjk[1]);
-    const minute = cjk[3] === "半" ? 30 : cjk[3] === "一刻" ? 15 : cjk[4] ? (cnToNumber(cjk[4]) ?? 0) : 0;
-    const start = localDateTime(
-      dayKeyOf(dateMs),
-      `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
-    );
-    return { startMs: start, endMs: null, matched: [cjk[0]] };
+    const atom = atomFromCjk(cjk);
+    if (atom) atoms.push(atom);
   }
+  if (atoms.length === 0) return null;
 
-  return null;
+  const first = atoms.reduce((a, b) => (a.index <= b.index ? a : b));
+  const dayKey = dayKeyOf(dateMs);
+  const start = localDateTime(
+    dayKey,
+    `${String(first.hour).padStart(2, "0")}:${String(first.minute).padStart(2, "0")}`,
+  );
+
+  const tail = line.slice(first.index + first.length).match(RANGE_TAIL);
+  if (!tail) return { startMs: start, endMs: null, matched: [line.slice(first.index, first.index + first.length)] };
+
+  const endHourRaw = cnToNumber(tail[2]);
+  if (endHourRaw === null) return { startMs: start, endMs: null, matched: [line.slice(first.index, first.index + first.length)] };
+
+  const meridiem = tail[1] ?? first.meridiem;
+  const endMinute = tail[3]
+    ? Number(tail[3])
+    : tail[5] === "半"
+      ? 30
+      : tail[5] === "一刻"
+        ? 15
+        : tail[6]
+          ? (cnToNumber(tail[6]) ?? 0)
+          : 0;
+  const end = localDateTime(
+    dayKey,
+    `${String(normalizeHour(endHourRaw, meridiem)).padStart(2, "0")}:${String(endMinute).padStart(2, "0")}`,
+  );
+
+  return {
+    startMs: start,
+    endMs: end > start ? end : null,
+    matched: [line.slice(first.index, first.index + first.length) + tail[0], tail[0], line.slice(first.index, first.index + first.length)],
+  };
 }
 
 const CN_DIGIT: Record<string, number> = {
@@ -216,6 +302,8 @@ function cleanTitle(clause: string, tokens: string[], allDay: boolean): string {
     // 「下周四周五复习一下」这种一句里两个日期，第二个会残留在开头
     .replace(/^(?:[上下本这]?(?:周|星期|礼拜)[一二三四五六日天])\s*/, "")
     .replace(/^[\s\-–—:：,，、]+/, "")
+    // 「明天下午投简历」没写几点：把时段词从标题里剥掉，别出现「下午投简历」
+    .replace(/^(上午|中午|下午|晚上|早上|傍晚|夜里|凌晨)\s*/, "")
     .replace(/[\s\-–—:：,，、。！!？?；;.]+$/, "")
     .replace(/\s{2,}/g, " ")
     .trim()
@@ -418,6 +506,7 @@ export async function extractCandidates(
   text: string,
   nowMs = Date.now(),
   forced?: LlmConfig | null,
+  options: { ruleFirst?: boolean } = {},
 ): Promise<ExtractResult> {
   const trimmed = text.trim();
   if (!trimmed) return { candidates: [], engine: "rule" };
@@ -425,6 +514,13 @@ export async function extractCandidates(
   // 有消息时间戳就用它当基准，否则才用「今天」
   const stamp = findFirstStamp(trimmed);
   const anchor = stamp ?? nowMs;
+
+  // 「说一句」这种一句话输入：先跑规则（毫秒级），抽不出才叫模型。
+  // 反过来（模型优先）会让每条输入都等一次推理，本地模型要十几秒。
+  if (options.ruleFirst) {
+    const quick = ruleExtract(trimmed, nowMs);
+    if (quick.length > 0) return { candidates: quick, engine: "rule" };
+  }
 
   const config = forced === undefined ? llmConfig() : forced;
   if (config) {

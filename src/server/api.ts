@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+﻿import { Hono } from "hono";
 import path from "node:path";
 import { DAY_MS, addDays, dayKeyOf, fmtTime, startOfDayMs } from "../shared/datetime.ts";
 import { kindLabel } from "../shared/conflict.ts";
@@ -260,10 +260,14 @@ export function createApi() {
       text?: string;
       fileName?: string;
       modelId?: string;
+      ruleFirst?: boolean;
     } | null;
     if (!body || typeof body.text !== "string") return c.json(badRequest("缺少 text"), 400);
     const forced = body.modelId === undefined ? undefined : await resolveModel(body.modelId);
-    const result = await extractCandidates(body.text, Date.now(), forced);
+    // 只有「说一句」会带 ruleFirst：一句话输入先走规则，毫秒出结果
+    const result = await extractCandidates(body.text, Date.now(), forced, {
+      ruleFirst: body.ruleFirst === true,
+    });
     return c.json({ ok: true, ...result, modelId: body.modelId ?? "auto" });
   });
 
