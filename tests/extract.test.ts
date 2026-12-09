@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { leadingStamp, ruleExtract } from "../src/server/extract.ts";
 
 /** 2026-12-06 是周日，用来钉死「这周三」「下周三」的换算 */
@@ -130,8 +130,8 @@ describe("笔记目录的标题清洗", () => {
     expect(stripInlineMarkdown("**重点**：~~旧~~ 内容")).toBe("重点：旧 内容");
     expect(stripInlineMarkdown("看 [文档](https://x.y) 那里")).toBe("看 文档 那里");
     // 目录 id 必须和渲染后的纯文本算出来的一致
-    expect(headingId(stripInlineMarkdown("`_coerce` 为什么"))).toBe(headingId("_coerce 为什么")).toBe(
-      headingId("coerce 为什么"),
-    );
+    // 目录 id 必须和渲染后的纯文本算出来的一致（只差下划线时，id 也应当只差下划线）
+    expect(headingId(stripInlineMarkdown("`_coerce` 为什么"))).toBe(headingId("_coerce 为什么"));
+    expect(headingId(stripInlineMarkdown("`a, b` 为什么"))).toBe(headingId("a, b 为什么"));
   });
 });

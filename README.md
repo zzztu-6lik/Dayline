@@ -308,9 +308,24 @@ Dayline · 12 月 6 日
 - **电脑**：浏览器通知 + 页面右下角黑卡片（不依赖 Windows 任何通知开关，一定看得见）
 - **微信**：可选，受额度限制
 
-<img src="docs/notify-windows.png" width="420" alt="电脑上的提醒">
+两条路一起走，因为 Windows 的系统通知经常被静音、被「专注助手」拦掉：
 
-提醒时还会播一声柔和的两声短音（WebAudio 现场合成，不用音频文件），设置里能关。
+<table>
+<tr>
+<td><img src="docs/notify-card.png" width="420" alt="页面内提醒卡片"><br><sub>页面内黑卡片：网页自己画的，一定看得见</sub></td>
+<td><img src="docs/notify-toast.png" width="300" alt="Windows 系统通知"><br><sub>系统通知横幅：Windows 原生，可能被静音</sub></td>
+</tr>
+</table>
+
+如果系统横幅一直不出现，去 Windows 设置里确认这个站点没被关掉：
+
+<img src="docs/notify-settings.png" width="480" alt="Windows 通知设置">
+
+**提示音**——两声柔和短音，用 WebAudio 现场合成，不加载任何音频文件：
+
+[▶ 试听 soft-chime.wav](docs/sounds/soft-chime.wav)
+
+设置里可以关掉；也可以换成自己的音频（见下一节）。
 
 **额度是 Server酱 的限制，不是 Dayline 抠门**：
 
