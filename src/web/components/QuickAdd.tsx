@@ -1,5 +1,6 @@
 ﻿import { useState } from "react";
 import type { Candidate } from "../../shared/types.ts";
+import { CATEGORY_TAG, guessCategory } from "../../shared/category.ts";
 import { api } from "../lib/api.ts";
 
 interface Props {
@@ -9,12 +10,7 @@ interface Props {
   onEmpty: (text: string) => void;
 }
 
-/** 按标题猜个分类，省得每次都弹框让人选 */
-function guessTag(title: string): string {
-  if (/投递|面试|笔试|简历|招聘|HR|offer/i.test(title)) return "求职";
-  if (/复习|学习|刷题|LeetCode|算法|论文|课程|笔记|作业/i.test(title)) return "学习";
-  return "生活";
-}
+/** 分类逻辑在 shared 里，Web / API / MCP 共用同一套 */
 
 /**
  * 一句话加事件。比打开弹窗选日期快，适合"明天下午三点投字节"这种
@@ -37,7 +33,7 @@ export function QuickAdd({ onCandidates, onEmpty }: Props) {
       }
       const withTags = parsed.candidates.map((candidate) => ({
         ...candidate,
-        tags: candidate.tags?.length ? candidate.tags : [guessTag(candidate.title)],
+        tags: candidate.tags?.length ? candidate.tags : [CATEGORY_TAG[guessCategory(candidate.title)]],
       }));
       setText("");
       await onCandidates(withTags);

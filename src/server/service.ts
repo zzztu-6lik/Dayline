@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ensureTags } from "../shared/category.ts";
 import { DEFAULT_DURATION_MS, classify, sortEvents } from "../shared/conflict.ts";
 import { DAY_MS, addDays, dayKeyOf, startOfDayMs } from "../shared/datetime.ts";
 import { occurrenceStarts, type RepeatRule } from "../shared/recurrence.ts";
@@ -50,7 +51,8 @@ export function materialize(draft: EventDraft, options: AddOptions = {}): Omit<D
     status: "planned",
     source: draft.source ?? options.source ?? "manual",
     sourceRef: draft.sourceRef ?? options.sourceRef ?? null,
-    tags: [...(draft.tags ?? []), ...(options.tags ?? [])],
+    // 没标签就按标题猜一个，否则日历上一片灰（AI 写进来的以前全是空）
+    tags: ensureTags(draft.title, [...(draft.tags ?? []), ...(options.tags ?? [])]),
     notePath: null,
     seriesId: null,
     remindBeforeMin: draft.remindBeforeMin ?? null,

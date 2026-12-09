@@ -192,3 +192,33 @@ describe("一行里塞多件事", () => {
     expect(list[0].title).toBe("开会");
   });
 });
+
+describe("按标题猜分类", () => {
+  it("求职类", async () => {
+    const { guessCategory } = await import("../src/shared/category.ts");
+    for (const t of ["投递星野科技", "星野科技 · 一面", "HR 谈薪", "周四面试复盘面试问题"]) {
+      expect(guessCategory(t)).toBe("job");
+    }
+  });
+
+  it("学习类", async () => {
+    const { guessCategory } = await import("../src/shared/category.ts");
+    for (const t of ["英语六级", "模拟赛", "开组会", "期末考操作系统", "复习《操作系统》第三章", "刷 LeetCode"]) {
+      expect(guessCategory(t)).toBe("study");
+    }
+  });
+
+  it("生活类和不认识的都归生活", async () => {
+    const { guessCategory } = await import("../src/shared/category.ts");
+    for (const t of ["取快递", "吃晚饭", "随便一件事"]) {
+      expect(guessCategory(t)).toBe("life");
+    }
+  });
+
+  it("已经有标签就尊重用户的", async () => {
+    const { ensureTags } = await import("../src/shared/category.ts");
+    expect(ensureTags("英语六级", ["生活"])).toEqual(["生活"]);
+    expect(ensureTags("英语六级", [])).toEqual(["学习"]);
+    expect(ensureTags("英语六级")).toEqual(["学习"]);
+  });
+});
