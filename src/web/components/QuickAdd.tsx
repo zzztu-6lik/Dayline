@@ -28,9 +28,14 @@ export function QuickAdd({ onCandidates, onEmpty }: Props) {
       // ruleFirst：一句话输入先走规则解析，毫秒级出结果；抽不出才叫模型
       const parsed = await api.parseTranscript(value, undefined, true);
       if (parsed.candidates.length === 0) {
-        onEmpty("没听出时间。补一句「明天下午三点」这种说法再试");
+        onEmpty(
+          parsed.engine === "rule"
+            ? "没听出时间。补一句「明天下午三点」这种说法；模糊说法（「月底之前」）需要在设置里配解析模型"
+            : "没听出时间，换个说法再试",
+        );
         return;
       }
+
       const withTags = parsed.candidates.map((candidate) => ({
         ...candidate,
         tags: candidate.tags?.length ? candidate.tags : [CATEGORY_TAG[guessCategory(candidate.title)]],
@@ -49,7 +54,7 @@ export function QuickAdd({ onCandidates, onEmpty }: Props) {
       <span className="shrink-0 text-[13px] text-stone-300">✎</span>
       <input
         className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-stone-400"
-        placeholder="说一句：明天下午三点投字节跳动"
+        placeholder="说一句：明天下午三点投字节跳动（多件事用 ； 分开）"
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {

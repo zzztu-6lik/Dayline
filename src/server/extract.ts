@@ -442,7 +442,7 @@ export function ruleExtract(text: string, nowMs = Date.now()): Candidate[] {
 }
 
 const SYSTEM_PROMPT = `你是一个日程抽取器。输入是一段人与 AI 的对话记录，你要找出其中带有明确时间承诺的事项。
-只输出 JSON，格式为 {"events":[{"title":"","date":"YYYY-MM-DD","start":"HH:mm 或 null","end":"HH:mm 或 null","all_day":false,"evidence":"原文那一行"}]}。
+只输出 JSON，格式为 {"events":[{"title":"","date":"YYYY-MM-DD","start":"HH:mm 或 null","end":"HH:mm 或 null","all_day":false,"category":"job|study|life","evidence":"原文那一行"}]}。
 规则：
 1. 只抽取「要做的事」，不要抽取闲聊、建议、假设。
 2. 必须能推出具体日期；推不出日期就不要输出，**绝对不要用"今天"当默认日期**。
@@ -452,6 +452,8 @@ const SYSTEM_PROMPT = `你是一个日程抽取器。输入是一段人与 AI �
 5. 没有具体时刻就设 all_day 为 true，start 为 null。
 6. 原文里带着消息时间戳（形如 [2026-11-25 14:30]）时，相对时间以**那条消息的时间**为准，不要一律用今天的日期。
 7. 中文的「下周X」指**下一个自然周的星期 X**，不是「即将到来的星期 X」。
+8. category 按内容判：求职（投简历/面试/招聘）、学习（考试/复习/课程/论文/组会/竞赛）、生活（吃饭/健身/办事）。拿不准就填 life。
+9. title 要把时间词、日期词、语气词全部去掉，只留下"做什么"。不要出现「号」「点到」这类残留。
    例如基准日是周三，「下周四」是下周三之后的第二天（+8 天），不是明天；
    「这周X」若那天已经过去，指过去的那一天。`;
 
@@ -491,12 +493,15 @@ function candidatesFromLlm(raw: unknown): Candidate[] {
     const end = typeof e.end === "string" && /^\d{1,2}:\d{2}$/.test(e.end) ? e.end : null;
     const allDay = !start;
     const startMs = localDateTime(date, start);
+    const category =
+      e.category === "job" ? "求职" : e.category === "study" ? "学习" : e.category === "life" ? "生活" : null;
     out.push({
       title: title.slice(0, 80),
       startMs,
       endMs: end && !allDay ? localDateTime(date, end) : null,
       allDay,
       notes: "",
+      ...(category ? { tags: [category] } : {}),
       confidence: 0.9,
       evidence: typeof e.evidence === "string" ? e.evidence.slice(0, 200) : "",
     });
