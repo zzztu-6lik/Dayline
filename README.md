@@ -103,6 +103,8 @@ npm run dev
 
 打开 **<http://localhost:5178>**。
 
+想让服务一直开着（手机、AI 客户端随时能查），双击仓库根目录的 **`start.cmd`**——它在后台起一个常驻进程，关掉终端也不会停。
+
 生产模式：
 
 ```bash
@@ -236,17 +238,18 @@ npm start
 
 **八个工具**：`dayline_today`（今天几号 + 安排，给模型算相对日期的锚点）、`dayline_list_events`、`dayline_add_event`、`dayline_pending_conflicts`、`dayline_resolve_conflict`、`dayline_stop_series`、`dayline_write_note`、`dayline_journal`。
 
-#### 哪些客户端接不了（这不是本项目的限制）
+#### 哪些客户端能接（按实测状态分）
 
-| 客户端 | MCP | 说明 |
-| --- | --- | --- |
-| **DeepSeek 官方网页版 / App** | ❌ | 封闭，不开放第三方工具 |
-| **ChatGPT 网页版** | ❌ | 同上（桌面版的 Work 模式可以） |
-| **豆包 / 文心 / 通义 网页版** | ❌ | 同上 |
-| Kimi Work（桌面版） | ✅ | 已实测可用 |
-| Cherry Studio | ✅ | **推荐**：能用自家的 DeepSeek / OpenAI / 中转站 key |
-| Claude Desktop · Cursor · Cline · Roo Code | ✅ | 标准 MCP 客户端 |
-| DSH / Codex | ⚠️ | 靠项目内的 `AGENTS.md`，每个项目要 `dayline init` 一次 |
+**只列实测过的，没试过的明确标出来。**
+
+| 客户端 | 状态 | 怎么接 | 说明 |
+| --- | --- | --- | --- |
+| **Kimi Work**（桌面版） | ✅ **实测可用** | `mcp.json` | 说一句就写进日历，已验证 |
+| **Cherry Studio** | ✅ **实测可用** | 设置 → MCP → 从 JSON 导入 | 需要 `"name"` 字段（见下） |
+| **DSH**（DeepSeek Harness） | ✅ **实测可用** | `cordis.patch.yml` 加一条插件配置 | profile 级，**一次配置所有项目所有对话生效** |
+| Codex（原 ChatGPT 桌面版） | ⚠️ **能读、写入被吞** | `~/.codex/config.toml` | 查得到日程，但写事件会失败；原因在它自己的沙箱 |
+| Claude Desktop · Cursor · Cline · Roo Code | ❓ **未实测** | 标准 `mcpServers` 配置 | 协议是标准的，理论上可用，但我没在你机器上验过 |
+| **DeepSeek / ChatGPT / 豆包 官方网页版和 App** | ❌ 不支持 | — | 封闭，不开放第三方工具 |
 
 **这是客户端的限制，不是 Dayline 的漏洞**——MCP 是"客户端支持工具协议"这件事，模型本身（DeepSeek 也好 GPT 也好）不具备"记住有什么工具"的机制，工具清单是客户端在每次对话开始时塞给模型的。
 
@@ -298,6 +301,31 @@ npm start
 > 两边读写的是**同一个** `data/dayline.db`，所以数据天然是一致的，不用对齐。
 >
 > **key 也不用对齐**：Cherry Studio 里的 key 是给聊天模型用的，Dayline 设置里的 key 是给"解析日程"用的，两个互不相干，可以填同一个，也可以只填一个。
+
+##### 用 DSH（DeepSeek Harness）接——一次配置，全局生效
+
+DSH 没有图形化的 MCP 入口，但有配置层。编辑：
+
+```
+C:\Users\<你的用户名>\.dsh\profiles\desktop\cordis.patch.yml
+```
+
+在末尾追加一条：
+
+```yaml
+- id: mcp-dayline
+  name: "@deepseek-ai/dsh-mcp-client"
+  config:
+    serverName: dayline
+    transport: stdio
+    command: "C:\\Program Files\\nodejs\\node.exe"
+    args: ["D:\\PycharmProjects\\schema_assistant\\src\\mcp\\stdio.ts"]
+    failOnStartupError: false
+```
+
+然后**完全退出 DSH 再打开**（关窗口不算）。之后所有工作区、所有新对话都能直接调用 `mcp__dayline__dayline_today` 这些工具。
+
+> `command` 写 node 的**绝对路径**，不要写 `node`——DSH 是图形界面启动的，PATH 可能和终端不同。
 
 不想装客户端，就走路径二。
 
