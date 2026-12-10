@@ -34,7 +34,14 @@ function projectSnippet(): string {
 
 用户说到「要做什么、哪天做」时，别只回答——真的写进他的日历。
 
-### 首选：走 HTTP（不碰文件，不会触发沙箱审批）
+### 首选：MCP 工具（最快，不联网、不碰文件）
+
+如果你能直接看到 \`mcp__dayline__dayline_today\`、\`mcp__dayline__dayline_add_event\` 这类工具，
+**就用它们**——那是进程内调用，几毫秒出结果，也不需要 Dayline 服务开着。
+
+常用三个：\`dayline_today\`（今天几号+安排）、\`dayline_add_event\`（写一条）、\`dayline_list_events\`（查区间）。
+
+### 次选：走 HTTP（没有 MCP 工具时）
 
 Dayline 的本机服务默认在 \`http://127.0.0.1:5178\`（没起服务就用下面的命令）。
 
@@ -44,7 +51,7 @@ Dayline 的本机服务默认在 \`http://127.0.0.1:5178\`（没起服务就用�
 - 一句话写日程：\`curl -s -X POST http://127.0.0.1:5178/api/say -H "content-type: application/json" -d "{\\"text\\":\\"周三下午三点投字节\\"}"\`
 - 还没处理的冲突：\`curl -s http://127.0.0.1:5178/api/pending\`
 
-### 兜底：命令行（服务没起时用）
+### 兜底：命令行（MCP 和 HTTP 都用不了时）
 
 - 命令：\`dayline\`（找不到时用 \`node "${cliPath}"\`）
 - **先跑 \`dayline today\` 拿今天的日期**，不要自己推算
