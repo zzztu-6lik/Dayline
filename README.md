@@ -271,12 +271,17 @@ npm start
 {
   "mcpServers": {
     "dayline": {
+      "name": "dayline",
       "command": "node",
       "args": ["D:\\PycharmProjects\\schema_assistant\\src\\mcp\\stdio.ts"]
     }
   }
 }
 ```
+
+> **为什么比标准配置多一个 `"name"`**：Cherry Studio 的校验 schema 把 `name` 标成了必填（`zod.string().min(1)`），而标准 MCP 配置里 `name` 是由 `mcpServers` 的键名推出来的、不需要写。
+> 它的代码里本来有"没 name 就用键名补"的逻辑，但那段跑在**校验之后**，所以只写 `command` + `args` 会报「无效输入，请检查 JSON 格式」。
+> 换成 Claude Desktop / Cursor / Kimi Work 时，`"name"` 可以删掉（那些客户端不要求）。
 
 **第三步：重启 Cherry Studio**，新开一个对话，说「今天有什么安排」。
 
