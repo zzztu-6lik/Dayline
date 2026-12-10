@@ -57,7 +57,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: "dayline_today",
     description:
-      "查看今天是几号、时区是什么、今天已经排了哪些事。做任何日期推算之前先调用它，不要凭空猜今天的日期。",
+      "查看今天是几号、时区是什么、今天已经排了哪些事。做任何日期推算之前先调用它，不要凭空猜今天的日期。注意：它只返回今天，问明天/后天/这周必须再调 dayline_list_events 查那段区间，不能拿今天的结果推断别的日子。",
     inputSchema: { type: "object" as const, properties: {}, additionalProperties: false },
   },
   {
@@ -186,7 +186,7 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
           -new Date().getTimezoneOffset() / 60
         }）。\n今天的安排：\n${lines}${
           pending.length ? `\n\n还有 ${pending.length} 条冲突等你决定。` : ""
-        }`,
+        }\n\n（以上只有今天。问明天或这周，请用 dayline_list_events 查对应日期区间。）`,
       );
     }
 

@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * Dayline CLI —— 给 agent 用的命令行入口。
  *
@@ -64,6 +64,8 @@ Dayline 的本机服务默认在 \`http://127.0.0.1:5178\`（没起服务就用�
 
 - 一次只写一条，别一口气批量写完就说"都记好了"
 - 冲突永远先问，不要自己选 keep_both 或 replace
+- **问「明天 / 后天 / 这周」必须真的去查那几天**：\`dayline_today\` 只返回今天，
+  拿它的结果推断明天是空的，就是编造。用 \`dayline_list_events\` 查区间，查到什么说什么
 
 完整规则见 Dayline 仓库根目录的 AGENTS.md。
 ${END}`;
