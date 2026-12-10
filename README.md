@@ -210,6 +210,7 @@ npm start
 {
   "mcpServers": {
     "dayline": {
+      "name": "dayline",
       "command": "node",
       "args": ["D:/path/to/dayline/src/mcp/stdio.ts"]
     }

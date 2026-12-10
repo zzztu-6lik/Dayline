@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { Modal } from "./Modal.tsx";
 
 interface Config {
@@ -59,6 +59,12 @@ export function McpModal({ onClose }: { onClose: () => void }) {
               {copied ? "已复制" : "复制配置"}
             </button>
           </div>
+
+          <p className="mt-2 text-[11px] leading-5 text-stone-400">
+            上面那段里有一行 <code className="rounded bg-stone-100 px-1">"name": "dayline"</code>，
+            是给 Cherry Studio 用的——它的校验把 name 当必填，没有就报「无效输入」。
+            其他客户端会忽略这一行，不用删。
+          </p>
         </section>
 
         <section>

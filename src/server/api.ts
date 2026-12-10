@@ -318,6 +318,9 @@ export function createApi() {
       json: {
         mcpServers: {
           dayline: {
+            // 标准 MCP 里 name 从键名推、不必写；Cherry Studio 的校验把它标成必填，
+            // 加上这一行两边都能用（其他客户端会忽略它）
+            name: "dayline",
             command: "node",
             args: [entryScript],
           },
