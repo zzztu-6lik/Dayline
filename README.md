@@ -259,9 +259,13 @@ npm start
 
 **第二步：加 MCP 服务器**
 
-设置 → 左侧「工具」→ **MCP** → 右上角 **「+ 添加」** → 选 **「从 JSON 导入」** → 把下面这段粘进输入框：
+设置 → 左侧「工具」→ **MCP** → 右上角 **「+ 添加」** → 选 **「从 JSON 导入」**：
 
 ![Cherry Studio 的 MCP 设置页](docs/cherry-mcp.png)
+
+把下面这段粘进弹框，点「确认」：
+
+![从 JSON 导入](docs/cherry-import.png)
 
 ```json
 {
