@@ -235,7 +235,50 @@ npm start
 
 **八个工具**：`dayline_today`（今天几号 + 安排，给模型算相对日期的锚点）、`dayline_list_events`、`dayline_add_event`、`dayline_pending_conflicts`、`dayline_resolve_conflict`、`dayline_stop_series`、`dayline_write_note`、`dayline_journal`。
 
-> ⚠️ **豆包 / Kimi / DeepSeek 的官方网页版和 App 是封闭的**，装不了第三方工具。想"聊天时直接写"，得用上面这些能装工具的客户端；不想装就走路径二。
+#### 哪些客户端接不了（这不是本项目的限制）
+
+| 客户端 | MCP | 说明 |
+| --- | --- | --- |
+| **DeepSeek 官方网页版 / App** | ❌ | 封闭，不开放第三方工具 |
+| **ChatGPT 网页版** | ❌ | 同上（桌面版的 Work 模式可以） |
+| **豆包 / 文心 / 通义 网页版** | ❌ | 同上 |
+| Kimi Work（桌面版） | ✅ | 已实测可用 |
+| Cherry Studio | ✅ | **推荐**：能用自家的 DeepSeek / OpenAI / 中转站 key |
+| Claude Desktop · Cursor · Cline · Roo Code | ✅ | 标准 MCP 客户端 |
+| DSH / Codex | ⚠️ | 靠项目内的 `AGENTS.md`，每个项目要 `dayline init` 一次 |
+
+**这是客户端的限制，不是 Dayline 的漏洞**——MCP 是"客户端支持工具协议"这件事，模型本身（DeepSeek 也好 GPT 也好）不具备"记住有什么工具"的机制，工具清单是客户端在每次对话开始时塞给模型的。
+
+所以想**一次配好、所有对话所有项目都能用**，只有一条路：**用支持 MCP 的客户端**（Cherry Studio / Kimi Work / Claude Desktop），而且**别用官方网页版**。
+
+##### 用 Cherry Studio 接（推荐，因为它能用你自己的 DeepSeek key）
+
+1. 装 Cherry Studio → 设置 → **模型服务** → 选 DeepSeek → 填你的 API Key
+2. 设置 → **MCP 服务器** → 添加 → 粘贴下面这段：
+
+```json
+{
+  "mcpServers": {
+    "dayline": {
+      "command": "node",
+      "args": ["D:\\PycharmProjects\\schema_assistant\\src\\mcp\\stdio.ts"]
+    }
+  }
+}
+```
+
+3. 重启 Cherry Studio，新开一个对话，说「今天有什么安排」
+
+> **路径怎么填**：`args` 里那串是**这个仓库的绝对路径**（指向 `src/mcp/stdio.ts`），不是你的笔记目录。
+> 它和「设置 → 学习日记位置」是两回事：
+> - MCP 的路径 = Dayline 从哪启动
+> - 日记路径 = 文件写到哪
+>
+> 两边读写的是**同一个** `data/dayline.db`，所以数据天然是一致的，不用对齐。
+>
+> **key 也不用对齐**：Cherry Studio 里的 key 是给聊天模型用的，Dayline 设置里的 key 是给"解析日程"用的，两个互不相干，可以填同一个，也可以只填一个。
+
+不想装客户端，就走路径二。
 
 #### 路径二：对话导入——任何 AI，零配置
 
