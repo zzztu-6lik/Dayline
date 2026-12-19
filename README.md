@@ -9,7 +9,7 @@
 [![CI](https://github.com/zzztu-6lik/Dayline/actions/workflows/ci.yml/badge.svg)](https://github.com/zzztu-6lik/Dayline/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A522.5-black.svg)](https://nodejs.org)
-[![Tests](https://img.shields.io/badge/tests-57%20passed-black.svg)](tests)
+[![Tests](https://img.shields.io/badge/tests-automated-black.svg)](tests)
 [![Deps](https://img.shields.io/badge/%E5%8E%9F%E7%94%9F%E6%A8%A1%E5%9D%97-0-black.svg)](#5-分钟上手)
 
 </div>
