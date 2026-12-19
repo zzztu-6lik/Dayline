@@ -52,8 +52,30 @@ export function isSameStart(a: Interval, b: Interval): boolean {
   return Math.abs(a.start - b.start) < DUPLICATE_TOLERANCE_MS;
 }
 
-/** 标题相同且起点相同 → 重复，不必再写一遍。 */
-export function isDuplicate(incoming: TimeShape & { title: string }, existing: DaylineEvent): boolean {
+type NamedEvent = TimeShape & { title: string; notes?: string | null };
+
+function period(event: NamedEvent) {
+  if (event.allDay) {
+    const hints = (event.title + " " + (event.notes ?? "")).match(/上午|下午|晚上/g);
+    return hints?.length === 1 ? hints[0] : null;
+  }
+  const { start, end } = intervalOf(event);
+  const part = (ms: number) => {
+    const hour = new Date(ms).getHours();
+    return hour < 12 ? "上午" : hour < 18 ? "下午" : "晚上";
+  };
+  return dayKeyOf(start) === dayKeyOf(end - 1) && part(start) === part(end - 1) ? part(start) : null;
+}
+
+function separatePeriods(a: NamedEvent, b: NamedEvent): boolean {
+  if (!a.allDay && !b.allDay && normalizeTitle(a.title) !== normalizeTitle(b.title)) return false;
+  const first = period(a);
+  const second = period(b);
+  return !!first && !!second && first !== second;
+}
+
+export function isDuplicate(incoming: NamedEvent, existing: DaylineEvent): boolean {
+  if (separatePeriods(incoming, existing)) return false;
   if (normalizeTitle(incoming.title) !== normalizeTitle(existing.title)) return false;
   return isSameStart(intervalOf(incoming), intervalOf(existing));
 }
@@ -112,6 +134,16 @@ export function titleSimilarity(a: string, b: string): number {
 export const SIMILAR_THRESHOLD = 0.38;
 
 export function isSimilarTitle(a: string, b: string): boolean {
+  // 面试标题优先比较主体，避免通用动词和面试类型拉高相似度。
+  if (a.includes("面试") && b.includes("面试")) {
+    const subject = (s: string) => comparable(s).replace(/^(参加|准备参加)/, "")
+      .replace(/(技术|线上|线下|视频|电话|hr)?面试/g, "");
+    const x = subject(a);
+    const y = subject(b);
+    if (x.length >= 2 && y.length >= 2 && !x.includes(y) && !y.includes(x)) {
+      return titleSimilarity(x, y) >= SIMILAR_THRESHOLD;
+    }
+  }
   return titleSimilarity(a, b) >= SIMILAR_THRESHOLD;
 }
 
@@ -139,7 +171,7 @@ export function classify(incoming: EventDraft, existing: DaylineEvent[]): Classi
 
   const dayKey = dayKeyOf(inc.start);
   const sameDay = live.filter((e) => dayKeyOf(intervalOf(e).start) === dayKey);
-  const similars = sameDay.filter((e) => isSimilarTitle(incoming.title, e.title));
+  const similars = sameDay.filter((e) => !separatePeriods(incoming, e) && isSimilarTitle(incoming.title, e.title));
   if (similars.length > 0) {
     return { kind: "similar", conflicts: similars };
   }

@@ -168,6 +168,23 @@ describe("相似事件：同一天、标题很像，先问一句", () => {
     expect(isSimilarTitle("美团面试", "面试：美团基础架构（线上）")).toBe(true);
   });
 
+  it("不同公司的面试不因通用词误报，实际撞时间仍拦截", () => {
+    const existing = [ev({ title: "参加星野科技面试", startMs: at(9) })];
+    const title = "参加 ZZJ 技术面试";
+    expect(isSimilarTitle(title, existing[0].title)).toBe(false);
+    expect(classify(draft({ title, startMs: DAY, allDay: true, notes: "下午，具体时间待定" }), existing).kind).toBe("merged");
+    expect(classify(draft({ title, startMs: at(9, 30) }), existing).kind).toBe("conflict");
+    expect(isSimilarTitle("字节跳动面试", "参加字节跳动面试")).toBe(true);
+  });
+
+  it("同名任务在不同时段可以共存，同一时段仍去重", () => {
+    const morning = ev({ title: "健身", startMs: DAY, allDay: true, notes: "上午" });
+    const afternoon = draft({ title: "健身", startMs: DAY, allDay: true, notes: "下午" });
+    expect(classify(afternoon, [morning]).kind).toBe("merged");
+    expect(classify({ ...afternoon, notes: "上午" }, [morning]).kind).toBe("duplicate");
+    expect(classify(draft({ title: "健身", startMs: at(15) }), [ev({ title: "健身", startMs: at(9) })]).kind).toBe("merged");
+  });
+
   it("两家不同公司的面试不算", () => {
     expect(isSimilarTitle("面试阿里", "面试美团")).toBe(false);
   });
