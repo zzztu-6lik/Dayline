@@ -28,6 +28,14 @@ export function toMs(value: unknown): number | null {
   return null;
 }
 
+// 纯日期按本地自然日查询，精确时间仍使用半开区间。
+function rangeBoundary(value: string, end = false): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return toMs(value);
+  const midnight = Date.parse(value + "T00:00:00");
+  if (!Number.isFinite(midnight) || dayKeyOf(midnight) !== value) return null;
+  return end ? addDays(midnight, 1) : midnight;
+}
+
 function badRequest(message: string) {
   return { ok: false as const, error: message };
 }
@@ -62,8 +70,8 @@ export function createApi() {
   app.get("/api/events", (c) => {
     const fromParam = c.req.query("from");
     const toParam = c.req.query("to");
-    const from = fromParam ? toMs(fromParam) : startOfDayMs(Date.now()) - 7 * DAY_MS;
-    const to = toParam ? toMs(toParam) : addDays(startOfDayMs(Date.now()), 30);
+    const from = fromParam ? rangeBoundary(fromParam) : startOfDayMs(Date.now()) - 7 * DAY_MS;
+    const to = toParam ? rangeBoundary(toParam, true) : addDays(startOfDayMs(Date.now()), 30);
     if (from === null || to === null) return c.json(badRequest("from/to 不是合法时间"), 400);
     return c.json({ ok: true, events: service.rangeEvents(from, to) });
   });
@@ -87,10 +95,11 @@ export function createApi() {
   app.get("/api/range", (c) => {
     const fromParam = c.req.query("from");
     const toParam = c.req.query("to");
-    const from = fromParam ? toMs(fromParam) : startOfDayMs(Date.now());
-    const to = toParam ? toMs(toParam) : addDays(startOfDayMs(Date.now()), 7);
+    const from = fromParam ? rangeBoundary(fromParam) : startOfDayMs(Date.now());
+    const to = toParam ? rangeBoundary(toParam, true) : addDays(startOfDayMs(Date.now()), 7);
     if (from === null || to === null) return c.json(badRequest("from/to 要写成 YYYY-MM-DD"), 400);
-    if (to < from) return c.json(badRequest("to 不能早于 from"), 400);
+    if (to <= from) return c.json(badRequest("时间范围无效"), 400);
+    const lastDay = dayKeyOf(to - 1);
 
     const events = service.rangeEvents(from, to);
     const byDay = new Map<string, typeof events>();
@@ -98,14 +107,14 @@ export function createApi() {
       const key = dayKeyOf(event.startMs);
       byDay.set(key, [...(byDay.get(key) ?? []), event]);
     }
-    const lines = [`${dayKeyOf(from)} 到 ${dayKeyOf(to)}，共 ${events.length} 件事：`];
+    const lines = [`${dayKeyOf(from)} 到 ${lastDay}，共 ${events.length} 件事：`];
     for (const [key, list] of [...byDay.entries()].sort()) {
       lines.push(`${key}`);
       for (const event of list) {
         lines.push(`  ${event.allDay ? "全天" : new Date(event.startMs).toTimeString().slice(0, 5)} ${event.title}`);
       }
     }
-    return c.json({ ok: true, from: dayKeyOf(from), to: dayKeyOf(to), events, text: lines.join("\n") });
+    return c.json({ ok: true, from: dayKeyOf(from), to: lastDay, events, text: lines.join("\n") });
   });
 
   /** 一句话写日程：和网页上的「说一句」完全一样，冲突照样进待定 */

@@ -30,6 +30,11 @@ it("includes Sunday through 23:59 but excludes Monday midnight", async () => {
     await request("/api/events", "POST", { title, startMs, endMs: startMs + 60000 });
   }
   for (const from of ["2026-12-21", "2026-12-27"]) {
+    for (const endpoint of ["range", "events"]) {
+      const data = await request(`/api/${endpoint}?from=${from}&to=2026-12-27`);
+      expect(data.events).toMatchObject([{ title: "Exam" }]);
+      if (endpoint === "range") expect(data.to).toBe("2026-12-27");
+    }
     const result = await runTool("dayline_list_events", { from, to: "2026-12-27" });
     expect(result.content[0].text).toContain("Exam");
     expect(result.content[0].text).not.toContain("Breakfast");
