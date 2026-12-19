@@ -1,7 +1,7 @@
 ﻿import { useEffect, useState } from "react";
 import type { DaylineEvent, EventDraft } from "../../shared/types.ts";
 import { dayKeyOf, fmtTime, localDateTime, startOfDayMs } from "../../shared/datetime.ts";
-import { REMIND_MINUTES } from "../../shared/reminder.ts";
+import { REMIND_MINUTES, reminderLabel } from "../../shared/reminder.ts";
 import { api } from "../lib/api.ts";
 import { Modal } from "./Modal.tsx";
 import { CATEGORY_LABEL, categoryOf, type Category } from "../lib/palette.ts";
@@ -284,7 +284,7 @@ export function EventModal({
               <option value="none">不提醒</option>
               {REMIND_MINUTES.map((minutes) => (
                 <option key={minutes} value={minutes}>
-                  提前 {minutes} 分钟
+                  {reminderLabel(minutes)}
                 </option>
               ))}
             </select>

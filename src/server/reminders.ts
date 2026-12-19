@@ -43,7 +43,7 @@ export async function runReminders(now = Date.now()): Promise<ReminderRun> {
   let skipped = 0;
 
   for (const event of due) {
-    const title = `${event.remindBeforeMin} 分钟后：${event.title}`;
+    const title = event.remindBeforeMin === 0 ? `现在开始：${event.title}` : `${event.remindBeforeMin} 分钟后：${event.title}`;
     const body = `${fmtTime(event.startMs)} 开始${event.notes ? `\n${event.notes}` : ""}`;
 
     // 电脑通知不占 Server酱 额度，所以额度只在真要发微信时才卡

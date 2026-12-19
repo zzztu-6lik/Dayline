@@ -1,6 +1,7 @@
 ﻿import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { addDays, dayKeyOf, fmtTime, startOfDayMs } from "../shared/datetime.ts";
+import { findDate } from "./extract.ts";
 import type { ConflictChoice, DaylineEvent } from "../shared/types.ts";
 import { isRepeatRule, REPEAT_LABEL } from "../shared/recurrence.ts";
 import * as journal from "./journal.ts";
@@ -33,7 +34,19 @@ function parseDate(value: unknown): number | null {
   if (typeof value !== "string") return null;
   const m = value.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (!m) return null;
-  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
+  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (date.getFullYear() !== +m[1] || date.getMonth() + 1 !== +m[2] || date.getDate() !== +m[3]) return null;
+  return date.getTime();
+}
+
+function writeDate(value: unknown): number | null {
+  if (value === undefined) return startOfDayMs(Date.now());
+  if (typeof value !== "string") return null;
+  const input = value.trim();
+  if (/^(今天|明天|后天|昨天|(本|这|下|下下)?周[一二三四五六日天])$/.test(input)) {
+    return findDate(input, Date.now())?.ms ?? null;
+  }
+  return parseDate(input);
 }
 
 function parseTime(value: unknown): { hour: number; minute: number } | null {
@@ -53,16 +66,116 @@ function atTime(dayMs: number, time: { hour: number; minute: number } | null): n
   return d.getTime();
 }
 
+const eventSchema = {
+  type: "object" as const,
+  properties: {
+    title: { type: "string", description: "简短的标题，动词开头，例如「投递字节跳动实习」" },
+    date: { type: "string", description: "直接传今天、明天、后天、周三、下周日等或 YYYY-MM-DD。省略默认今天。" },
+    start: { type: "string", description: "开始时间 HH:mm，不传表示全天事件" },
+    end: { type: "string", description: "结束时间 HH:mm，可省略（默认 1 小时）" },
+    all_day: { type: "boolean", description: "是否为全天事件" },
+    notes: { type: "string", description: "补充说明，可省略" },
+    remind_before: {
+      type: "number",
+      description:
+        "指定几点提醒传 0（准点），明确提前才传提前分钟数。首次新增就传入提醒和地点备注。未要求提醒或全天时省略。",
+    },
+    repeat: {
+      type: "string",
+      enum: ["daily", "weekly", "weekdays", "monthly"],
+      description:
+        "重复规则，不传就是一次性事件。weekly 按 date 那天的星期几，monthly 按 date 是几号",
+    },
+  },
+  required: ["title"],
+  additionalProperties: false,
+};
+
+function addOne(args: Record<string, unknown>): ToolResult & { paused?: boolean } {
+  const stop = (message: string, error = false) => ({ ...text(message, error), paused: true });
+  const title = typeof args.title === "string" ? args.title.trim() : "";
+  if (!title) return stop("缺少 title", true);
+
+  const dayMs = writeDate(args.date);
+  if (dayMs === null) return stop("日期无效，未写入日程，请确认日期", true);
+  const start = parseTime(args.start);
+  const end = parseTime(args.end);
+  const forcedAllDay = args.all_day === true;
+  const allDay = forcedAllDay || !start;
+
+  if (args.start && !start) return stop("start 格式必须是 HH:mm，例如 15:00", true);
+  if (args.end && !end) return stop("end 格式必须是 HH:mm，例如 16:00", true);
+
+  const startMs = allDay ? startOfDayMs(dayMs) : atTime(dayMs, start);
+  const endMs = !allDay && end ? atTime(dayMs, end) : null;
+  if (endMs !== null && endMs <= startMs) return stop("end 必须晚于 start", true);
+
+  const draft = {
+    title,
+    startMs,
+    endMs,
+    allDay,
+    notes: typeof args.notes === "string" ? args.notes : "",
+    source: "mcp",
+    remindBeforeMin:
+      !allDay && typeof args.remind_before === "number" ? args.remind_before : null,
+  };
+
+  if (isRepeatRule(args.repeat)) {
+    const result = service.createSeries(draft, args.repeat);
+    if (!result.ok) {
+      const dates = result.conflicts
+        .slice(0, 5)
+        .map((item) => dayKeyOf(item.startMs))
+        .join("、");
+      return stop(
+        `⚠️ 这条重复日程没有写入：有 ${result.conflicts.length} 次会撞上已有安排（${dates}${result.conflicts.length > 5 ? "…" : ""}）。\n请先问用户：是换个时间，还是先把那几天处理掉？`,
+      );
+    }
+    return text(
+      `✅ 已按「${REPEAT_LABEL[args.repeat]}」写入 ${result.created} 次，从 ${dayKeyOf(startMs)} 开始。`,
+    );
+  }
+
+  const outcome = service.addEvent(draft, { batchLabel: "AI 写入" });
+
+  if (outcome.kind === "duplicate") {
+    return text(`已存在完全相同的事件「${title}」，这次没有重复写入。`);
+  }
+
+  const proposed = allDay
+    ? `${dayKeyOf(startMs)} 全天`
+    : `${dayKeyOf(startMs)} ${fmtTime(startMs)}–${fmtTime(endMs ?? startMs + 3_600_000)}`;
+
+  if (outcome.kind === "conflict") {
+    const list = outcome.conflicts.map((e) => `- ${formatEvent(e)}`).join("\n");
+    return stop(
+      `⚠️ 时间冲突，这条还没有写入日历。\n想加入的事件：${proposed}「${title}」\n已占用：\n${list}\n\n请先问用户想怎么办，然后用 pending_id="${outcome.pendingId}" 调用 dayline_resolve_conflict。可选 choice：${CHOICE_HINT}。`,
+    );
+  }
+
+  if (outcome.kind === "similar") {
+    const list = outcome.conflicts.map((e) => `- ${formatEvent(e)}`).join("\n");
+    return stop(
+      `⚠️ 这天已经有一件很像的事，这条还没有写入日历。\n想加入的事件：${proposed}「${title}」\n已有：\n${list}\n\n先问用户这是不是同一件事：是同一件 → 用 replace；不是 → 用 keep_both；不确定就不加 → discard。然后调用 dayline_resolve_conflict，pending_id="${outcome.pendingId}"。`,
+    );
+  }
+
+  return text(
+    `✅ ${outcome.kind === "merged" ? "已并入当天" : "已写入日历"}：${formatEvent(outcome.event!)}`,
+  );
+}
+
 export const TOOL_DEFINITIONS = [
   {
     name: "dayline_today",
     description:
-      "查看今天是几号、时区是什么、今天已经排了哪些事。做任何日期推算之前先调用它，不要凭空猜今天的日期。注意：它只返回今天，问明天/后天/这周必须再调 dayline_list_events 查那段区间，不能拿今天的结果推断别的日子。",
+      "查询今天和时区。新增日程、追加学习笔记和周查询无需预查今天。",
     inputSchema: { type: "object" as const, properties: {}, additionalProperties: false },
   },
   {
     name: "dayline_week",
-    description: "查询本周或下周的完整日程，周一至周日。问下周请传 week=next。",
+    description: "本周传 this，下周传 next。只需调用一次，自动计算周一至周日，无需查今天或检查服务。",
     inputSchema: {
       type: "object" as const,
       properties: { week: { type: "string", enum: ["this", "next"] } },
@@ -86,28 +199,15 @@ export const TOOL_DEFINITIONS = [
     name: "dayline_add_event",
     description:
       "把一件事写进日历。没有时间冲突会直接写入并返回结果；如果同一时间已有事件，不会写入，而是返回冲突详情，这时你必须先问用户怎么处理，再调用 dayline_resolve_conflict。",
+    inputSchema: eventSchema,
+  },
+  {
+    name: "dayline_add_events",
+    description: "多条日程一次传入 events 数组，逐条处理。暂停后先处理当前项，再仅提交未处理的后续项。",
     inputSchema: {
       type: "object" as const,
-      properties: {
-        title: { type: "string", description: "简短的标题，动词开头，例如「投递字节跳动实习」" },
-        date: { type: "string", description: "日期 YYYY-MM-DD，不传则默认今天" },
-        start: { type: "string", description: "开始时间 HH:mm，不传表示全天事件" },
-        end: { type: "string", description: "结束时间 HH:mm，可省略（默认 1 小时）" },
-        all_day: { type: "boolean", description: "是否为全天事件" },
-        notes: { type: "string", description: "补充说明，可省略" },
-        remind_before: {
-          type: "number",
-          description:
-            "提前多少分钟推送到手机（5/15/30/60）。只在用户明确要求提醒时传，全天事件不提醒",
-        },
-        repeat: {
-          type: "string",
-          enum: ["daily", "weekly", "weekdays", "monthly"],
-          description:
-            "重复规则，不传就是一次性事件。weekly 按 date 那天的星期几，monthly 按 date 是几号",
-        },
-      },
-      required: ["title"],
+      properties: { events: { type: "array", minItems: 1, items: eventSchema } },
+      required: ["events"],
       additionalProperties: false,
     },
   },
@@ -174,7 +274,7 @@ export const TOOL_DEFINITIONS = [
         source: { type: "string", description: "谁写的，例如 DSH / Kimi / 豆包，方便以后分辨" },
         day: {
           type: "string",
-          description: "写进哪一天（YYYY-MM-DD），不填就是今天。补记昨天的事时才填",
+          description: "当天学习笔记省略此字段。补记可传昨天或 YYYY-MM-DD。",
         },
       },
       required: ["content"],
@@ -196,7 +296,7 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
           -new Date().getTimezoneOffset() / 60
         }）。\n今天的安排：\n${lines}${
           pending.length ? `\n\n还有 ${pending.length} 条冲突等你决定。` : ""
-        }\n\n（以上只有今天。问明天或这周，请用 dayline_list_events 查对应日期区间。）`,
+        }\n\n（以上只有今天。本周或下周请用 dayline_week，其他日期请用 dayline_list_events 查对应日期区间。）`,
       );
     }
 
@@ -216,83 +316,35 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       if (events.length === 0) return text(`${dayKeyOf(from)} 到 ${dayKeyOf(to)} 之间没有安排。`);
       return text(
         [
-          `${dayKeyOf(from)} 到 ${dayKeyOf(to)} 的安排：`,
+          `${dayKeyOf(from)} 到 ${dayKeyOf(to)}，共 ${events.length} 件事：`,
           ...events.map((e) => `- ${formatEvent(e, true)}`),
         ].join("\n"),
       );
     }
 
-    case "dayline_add_event": {
-      const title = typeof args.title === "string" ? args.title.trim() : "";
-      if (!title) return text("缺少 title", true);
-
-      const dayMs = parseDate(args.date) ?? startOfDayMs(Date.now());
-      const start = parseTime(args.start);
-      const end = parseTime(args.end);
-      const forcedAllDay = args.all_day === true;
-      const allDay = forcedAllDay || !start;
-
-      if (args.start && !start) return text("start 格式必须是 HH:mm，例如 15:00", true);
-      if (args.end && !end) return text("end 格式必须是 HH:mm，例如 16:00", true);
-
-      const startMs = allDay ? startOfDayMs(dayMs) : atTime(dayMs, start);
-      const endMs = !allDay && end ? atTime(dayMs, end) : null;
-      if (endMs !== null && endMs <= startMs) return text("end 必须晚于 start", true);
-
-      const draft = {
-        title,
-        startMs,
-        endMs,
-        allDay,
-        notes: typeof args.notes === "string" ? args.notes : "",
-        source: "mcp",
-        remindBeforeMin:
-          !allDay && typeof args.remind_before === "number" ? args.remind_before : null,
-      };
-
-      if (isRepeatRule(args.repeat)) {
-        const result = service.createSeries(draft, args.repeat);
-        if (!result.ok) {
-          const dates = result.conflicts
-            .slice(0, 5)
-            .map((item) => dayKeyOf(item.startMs))
-            .join("、");
-          return text(
-            `⚠️ 这条重复日程没有写入：有 ${result.conflicts.length} 次会撞上已有安排（${dates}${result.conflicts.length > 5 ? "…" : ""}）。\n请先问用户：是换个时间，还是先把那几天处理掉？`,
-          );
+    case "dayline_add_event":
+      return addOne(args);
+    case "dayline_add_events": {
+      const items = args.events;
+      if (!Array.isArray(items) || !items.length) return text("请提供非空 events 数组", true);
+      const lines: string[] = [];
+      for (const [i, item] of items.entries()) {
+        try {
+          if (!item || typeof item !== "object" || Array.isArray(item)) {
+            return text([...lines, `第 ${i + 1} 条格式错误，已暂停，后续未执行`].join("\n"), true);
+          }
+          const result = addOne(item);
+          lines.push(`${i + 1}. ${result.content[0].text}`);
+          if (result.paused) {
+            lines.push(`第 ${i + 1} 条暂停，后续 ${items.length - i - 1} 条未执行。保留此前结果，勿整批重试。`);
+            return text(lines.join("\n"), result.isError);
+          }
+        } catch (error) {
+          lines.push(`第 ${i + 1} 条异常，先核实写入结果。后续未执行。请勿整批重试。${(error as Error).message}`);
+          return text(lines.join("\n"), true);
         }
-        return text(
-          `✅ 已按「${REPEAT_LABEL[args.repeat]}」写入 ${result.created} 次，从 ${dayKeyOf(startMs)} 开始。`,
-        );
       }
-
-      const outcome = service.addEvent(draft, { batchLabel: "AI 写入" });
-
-      if (outcome.kind === "duplicate") {
-        return text(`已存在完全相同的事件「${title}」，这次没有重复写入。`);
-      }
-
-      const proposed = allDay
-        ? `${dayKeyOf(startMs)} 全天`
-        : `${dayKeyOf(startMs)} ${fmtTime(startMs)}–${fmtTime(endMs ?? startMs + 3_600_000)}`;
-
-      if (outcome.kind === "conflict") {
-        const list = outcome.conflicts.map((e) => `- ${formatEvent(e)}`).join("\n");
-        return text(
-          `⚠️ 时间冲突，这条还没有写入日历。\n想加入的事件：${proposed}「${title}」\n已占用：\n${list}\n\n请先问用户想怎么办，然后用 pending_id="${outcome.pendingId}" 调用 dayline_resolve_conflict。可选 choice：${CHOICE_HINT}。`,
-        );
-      }
-
-      if (outcome.kind === "similar") {
-        const list = outcome.conflicts.map((e) => `- ${formatEvent(e)}`).join("\n");
-        return text(
-          `⚠️ 这天已经有一件很像的事，这条还没有写入日历。\n想加入的事件：${proposed}「${title}」\n已有：\n${list}\n\n先问用户这是不是同一件事：是同一件 → 用 replace；不是 → 用 keep_both；不确定就不加 → discard。然后调用 dayline_resolve_conflict，pending_id="${outcome.pendingId}"。`,
-        );
-      }
-
-      return text(
-        `✅ ${outcome.kind === "merged" ? "已并入当天" : "已写入日历"}：${formatEvent(outcome.event!)}`,
-      );
+      return text(lines.join("\n"));
     }
 
     case "dayline_pending_conflicts": {
@@ -366,8 +418,9 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       const source = typeof args.source === "string" ? args.source : "对话";
       if (!content.trim()) return text("content 不能为空", true);
 
-      const day = typeof args.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(args.day) ? args.day : undefined;
-      const result = journal.appendJournal({ content, source, ...(day ? { dayKey: day } : {}) });
+      const day = writeDate(args.day);
+      if (day === null) return text("日期无效，未追加笔记，请确认日期", true);
+      const result = journal.appendJournal({ content, source, dayKey: dayKeyOf(day) });
       const shown = result.file.split(/[\\/]/).slice(-3).join("/");
       return text(
         `✅ 已追加到 ${shown}（${result.dayKey}）\n那天日历上有「学习日记」锚点，点它的笔记图标能看到当天全文。`,
@@ -382,17 +435,22 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
 export function createMcpServer(): Server {
   const server = new Server(
     { name: "dayline", version: "0.1.0" },
-    { capabilities: { tools: {} } },
+    { capabilities: { tools: {} }, instructions: "多条一次调用 dayline_add_events，单条用 dayline_add_event，保留常用相对日期原文。整理学习笔记后直接用 dayline_journal 追加，当天省略 day。无需预查今天或健康检查。冲突先问用户。仅按需查询，周查询直接用 dayline_week。失败时报告错误，禁止改用 CLI 或 HTTP。" },
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOL_DEFINITIONS }));
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
+    const started = performance.now();
     try {
       return await runTool(name, (args ?? {}) as Record<string, unknown>);
     } catch (error) {
       return text(`执行失败：${(error as Error).message}`, true);
+    } finally {
+      if (process.env.DAYLINE_MCP_TIMING === "1") {
+        console.error(`[dayline] ${JSON.stringify(name)} ${(performance.now() - started).toFixed(2)} ms`);
+      }
     }
   });
 

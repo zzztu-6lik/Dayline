@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Dayline CLI —— 给 agent 用的命令行入口。
+ * Dayline CLI —— 给开发者用的命令行入口。
  *
  * 每个子命令都直接调用 MCP 那一套工具实现，所以命令行、MCP、网页
  * 三方行为完全一致：冲突一样会拦下来、一样会让你选。
@@ -28,47 +28,8 @@ const END = "<!-- dayline:end -->";
 
 /** 给别的项目用的一小段说明——不是把 Dayline 复制过去，只是告诉 agent 门在哪 */
 function projectSnippet(): string {
-  const cliPath = path.join(REPO_ROOT, "src", "cli.ts").replace(/\\/g, "/");
-  return `${BEGIN}
-## 日程 / Dayline
-
-用户说到「要做什么、哪天做」时，别只回答——真的写进他的日历。
-
-### 首选：MCP 工具（最快，不联网、不碰文件）
-
-如果你能直接看到 \`mcp__dayline__dayline_today\`、\`mcp__dayline__dayline_add_event\` 这类工具，
-**就用它们**——那是进程内调用，几毫秒出结果，也不需要 Dayline 服务开着。
-
-常用三个：\`dayline_today\`（今天几号+安排）、\`dayline_add_event\`（写一条）、\`dayline_list_events\`（查区间）。
-
-### 次选：走 HTTP（没有 MCP 工具时）
-
-Dayline 的本机服务默认在 \`http://127.0.0.1:5178\`（没起服务就用下面的命令）。
-
-- 今天几号 + 今天的安排：\`curl -s http://127.0.0.1:5178/api/today\`
-  （返回里的 \`text\` 字段是一段话，直接念给用户）
-- 查一段时间：\`curl -s "http://127.0.0.1:5178/api/range?from=2026-12-08&to=2026-12-14"\`
-- 一句话写日程：\`curl -s -X POST http://127.0.0.1:5178/api/say -H "content-type: application/json" -d "{\\"text\\":\\"周三下午三点投字节\\"}"\`
-- 还没处理的冲突：\`curl -s http://127.0.0.1:5178/api/pending\`
-
-### 兜底：命令行（MCP 和 HTTP 都用不了时）
-
-- 命令：\`dayline\`（找不到时用 \`node "${cliPath}"\`）
-- **先跑 \`dayline today\` 拿今天的日期**，不要自己推算
-- 写一条：\`dayline add --title "投递字节跳动" --date 2026-12-09 --start 15:00\`
-  （没给时间就加 \`--all-day\`）
-- 返回里出现「时间冲突」或「很像」时**必须停下来问用户**，再执行
-  \`dayline resolve --id <短id> --choice keep_both|replace|discard\`
-
-### 两种方式共通的规矩
-
-- 一次只写一条，别一口气批量写完就说"都记好了"
-- 冲突永远先问，不要自己选 keep_both 或 replace
-- **问「明天 / 后天 / 这周」必须真的去查那几天**：\`dayline_today\` 只返回今天，
-  拿它的结果推断明天是空的，就是编造。用 \`dayline_list_events\` 查区间，查到什么说什么
-
-完整规则见 Dayline 仓库根目录的 AGENTS.md。
-${END}`;
+  const rules = fs.readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8").trim();
+  return `${BEGIN}\n${rules}\n${END}`;
 }
 
 function writeProjectInstruction(targetDir: string): { file: string; action: string } {
@@ -315,7 +276,7 @@ async function main(): Promise<void> {
       console.log(`✅ ${action}：${file}`);
       console.log("");
       console.log("这个项目里的 AI 现在知道怎么调 Dayline 了（日历数据还是同一份，没有复制）。");
-      console.log("如果还提示找不到 dayline 命令，先在 Dayline 目录跑一次 npm link。");
+      console.log("请确认桌面客户端已注册 Dayline MCP 并重新加载工具。");
       process.exit(0);
     }
 

@@ -67,7 +67,7 @@ node src/cli.ts add --title "投递字节跳动" --date 2026-12-09 --start 15:00
 
 |  | 手机自带日历 | Dayline |
 | --- | --- | --- |
-| 事件从哪来 | 你自己想起来去敲 | **AI 在对话里替你写**（MCP / CLI / 对话导入） |
+| 事件从哪来 | 你自己想起来去敲 | **AI 在对话里替你写**（MCP） |
 | 撞时间怎么办 | 覆盖，或者你自己发现 | **不写入，先问你**：留两个？替掉？还是不要 |
 | 提醒 | 要手动设闹钟 | 早报推微信 + **到点弹电脑**，电脑通知不花钱 |
 | 学习记录 | 没有 | **一天一篇日记**，不管在哪个对话里学的，都并进同一个文件 |
@@ -196,7 +196,7 @@ npm start
 > | | 谁干活 | 要不要你的 key |
 > | --- | --- | --- |
 > | **解析日程**（「下周三左右投简历」→ 具体哪天几点） | Dayline 自己：**规则解析**，认得 `12.12`、`15点到17:25`、`明天下午三点` 这类写法，毫秒出结果、**不联网** | 只有规则抽不出（「月底之前」这种模糊说法）才调模型，要 key |
-> | **写学习笔记**（今天学了什么） | **你的 AI 客户端**（DSH / Kimi / Claude…），它自己生成内容，再调 `dayline journal` 存进来 | 不要，Dayline 不生成笔记 |
+> | **写学习笔记**（今天学了什么） | **你的 AI 客户端**（DSH / Kimi / Claude…），它自己生成内容，再调 `dayline_journal` 存进来 | 不要，Dayline 不生成笔记 |
 >
 > 所以「解析模型」是**可选**的：不填也能用，只是遇到模糊说法会抽不出；填了 DeepSeek 或换成不联网的本机 Ollama 都行。
 
@@ -221,14 +221,14 @@ npm start
 ```
 
 > **接不上怎么办？** 症状是「AI 说已经记好了，但网页里没有」。
-> 先让它读一次：「今天有什么安排」——读得出来说明连接是通的，只是写入被客户端的沙箱挡了。
-> 这时候给配置加一行环境变量，把数据库路径写死，能解决绝大部分情况：
+> 先核对客户端工具列表中的 `dayline_today` 和 `dayline_week`，再检查工具调用结果、数据库路径及写入权限。
+> 若客户端和网页使用不同数据库，请在 MCP 配置中指定相同的绝对路径。
 >
 > ```json
 > "env": { "DAYLINE_DB": "D:/path/to/dayline/data/dayline.db" }
 > ```
 >
-> 还不行就换客户端（Kimi Work、Claude 桌面版都验证过）或者直接用命令行。
+> 连接失败请报告 MCP 错误并停止，桌面 AI 不切换到 HTTP 或命令行。
 
 重启客户端，然后直接说：
 
@@ -317,21 +317,22 @@ C:\Users\<你的用户名>\.dsh\profiles\desktop\cordis.patch.yml
 在末尾追加一条：
 
 ```yaml
-- id: mcp-dayline
-  name: "@deepseek-ai/dsh-mcp-client"
-  config:
-    serverName: dayline
-    transport: stdio
-    command: "C:\\Program Files\\nodejs\\node.exe"
-    args: ["D:\\PycharmProjects\\schema_assistant\\src\\mcp\\stdio.ts"]
-    failOnStartupError: false
+- insert:
+    - id: mcp-dayline
+      name: "@deepseek-ai/dsh-mcp-client"
+      config:
+        serverName: dayline
+        transport: stdio
+        command: "C:\\Program Files\\nodejs\\node.exe"
+        args: ["D:\\PycharmProjects\\schema_assistant\\src\\mcp\\stdio.ts"]
+        failOnStartupError: false
 ```
 
 然后**完全退出 DSH 再打开**（关窗口不算）。之后所有工作区、所有新对话都能直接调用 `mcp__dayline__dayline_today` 这些工具。
 
 > `command` 写 node 的**绝对路径**，不要写 `node`——DSH 是图形界面启动的，PATH 可能和终端不同。
 
-不想装客户端，就走路径二。
+不想装客户端，就手动导入对话。
 
 #### 路径二：对话导入——任何 AI，零配置
 
@@ -347,7 +348,7 @@ C:\Users\<你的用户名>\.dsh\profiles\desktop\cordis.patch.yml
 
 **导入旧对话时，相对时间按消息自己的时间戳算**：记录里带 `[2026-11-25 14:30]`，里面的「这周三」就按 11 月 25 日算，不会把三周前的承诺挪到下个月。
 
-#### 路径三：命令行——任何能执行命令的 agent
+#### 开发者命令行（仅用于人工调试和维护）
 
 ```bash
 node src/cli.ts today

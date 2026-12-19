@@ -10,6 +10,10 @@ import {
 const at = (hour: number, minute = 0) => new Date(2026, 11, 7, hour, minute).getTime();
 
 describe("提醒时刻", () => {
+  it("准点提醒与关闭提醒不同", () => {
+    expect(reminderDueAt({ startMs: at(15), remindBeforeMin: 0 })).toBe(at(15));
+    expect(reminderLabel(0)).toBe("准点提醒");
+  });
   it("提前 15 分钟就是起点减 15 分钟", () => {
     expect(reminderDueAt({ startMs: at(15), remindBeforeMin: 15 })).toBe(at(14, 45));
   });

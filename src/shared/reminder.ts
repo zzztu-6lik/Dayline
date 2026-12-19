@@ -1,6 +1,6 @@
 /** 事件提醒的纯逻辑：什么时候该推、推之前还剩多少额度 */
 
-export const REMIND_MINUTES = [5, 15, 30, 60] as const;
+export const REMIND_MINUTES = [0, 5, 15, 30, 60] as const;
 
 /** Server酱 免费版每天 5 条；早报固定占掉 1 条 */
 export const DAILY_PUSH_LIMIT = 5;
@@ -13,7 +13,7 @@ export function reminderDueAt(event: {
   remindBeforeMin?: number | null;
   allDay?: boolean;
 }): number | null {
-  if (!event.remindBeforeMin || event.allDay) return null;
+  if (event.remindBeforeMin == null || event.allDay) return null;
   return event.startMs - event.remindBeforeMin * 60_000;
 }
 
@@ -31,5 +31,5 @@ export function isReminderDue(
 }
 
 export function reminderLabel(minutes: number | null): string {
-  return minutes ? `提前 ${minutes} 分钟` : "不提醒";
+  return minutes === 0 ? "准点提醒" : minutes ? `提前 ${minutes} 分钟` : "不提醒";
 }
