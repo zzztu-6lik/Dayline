@@ -26,9 +26,11 @@
     "dayline": "bin/dayline.mjs"
   },
   "engines": {
-    "node": ">=22.5"
+    "node": ">=22.18"
   },
   "scripts": {
+    "doctor": "node scripts/doctor.mjs",
+    "check": "npm run typecheck && npm test && npm run build && npm run doctor",
     "dev": "node --env-file-if-exists=.env --watch src/server/index.ts",
     "build": "vite build",
     "start": "node --env-file-if-exists=.env src/server/index.ts --prod",

@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Node.js 22.5 or newer
+- Node.js 22.18 or newer
 - npm
 
 Install dependencies once from the repository root:

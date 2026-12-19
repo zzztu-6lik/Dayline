@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/zzztu-6lik/Dayline/actions/workflows/ci.yml/badge.svg)](https://github.com/zzztu-6lik/Dayline/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
-[![Node](https://img.shields.io/badge/node-%E2%89%A522.5-black.svg)](https://nodejs.org)
+[![Node](https://img.shields.io/badge/node-%E2%89%A522.18-black.svg)](https://nodejs.org)
 [![Tests](https://img.shields.io/badge/tests-automated-black.svg)](tests)
 [![Deps](https://img.shields.io/badge/%E5%8E%9F%E7%94%9F%E6%A8%A1%E5%9D%97-0-black.svg)](#5-分钟上手)
 
@@ -91,7 +91,7 @@ node src/cli.ts add --title "投递字节跳动" --date 2026-12-09 --start 15:00
 
 ## 5 分钟上手
 
-**前置**：Node.js **≥ 22.5**（用了内置 `node:sqlite`，推荐 24）。
+**前置**：Node.js **≥ 22.18**（用了内置 `node:sqlite`，推荐 24）。
 
 ```bash
 git clone https://github.com/zzztu-6lik/Dayline.git
@@ -116,8 +116,8 @@ npm start
 
 | 现象 | 原因 / 解决 |
 | --- | --- |
-| `node:sqlite` 找不到 | Node 版本低于 22.5，升级 Node |
-| 端口被占 | `PORT=5179 npm run dev` |
+| `node:sqlite` 找不到 | Node 版本低于 22.18，升级 Node |
+| 端口被占 | `$env:PORT='5179'` 后运行 `npm run dev` |
 | 页面空白 | 先 `npm run build`（生产模式要有 dist） |
 | 想清空重来 | 删掉 `data/dayline.db*` |
 | 时间不对 | 跟随系统时区，检查系统时区 |
@@ -606,12 +606,12 @@ src/
   web/           React + Tailwind 的界面
 notes/           事件笔记（.md，git 忽略）
 journal/         学习日记（.md，git 忽略）
-tests/           纯逻辑测试
+tests/           纯逻辑和接口集成测试
 ```
 
 **几个刻意的设计选择：**
 
-- **一个写入口**：所有写入都走 `addEvent` → `classify()`，网页/API/CLI/MCP 行为一致
+- **一个写入口**：普通单次新增走 `addEvent` → `classify()`，网页/API/CLI/MCP 行为一致
 - **零原生依赖**：SQLite 用 Node 内置 `node:sqlite`，`npm install` 不需要编译器
 - **重复日程展开成真实行**：往后写 4 个月，所以冲突检测、打卡、笔记、撤销全都照常工作
 - **只对外发两种请求**：你配的模型端点、你配的推送地址。没有别的回调
@@ -619,16 +619,11 @@ tests/           纯逻辑测试
 ## 测试
 
 ```bash
-npm test          # 57 个用例
+npm run check     # 类型检查、测试、构建、自检
 npm run typecheck
 ```
 
-| 文件 | 用例 | 覆盖 |
-| --- | --- | --- |
-| `tests/conflict.test.ts` | 24 | 重复 / 合并 / 重叠 / 全天 / 相邻不算冲突 / 相似阈值边界 |
-| `tests/extract.test.ts` | 12 | 从对话抽事件、标题裁剪、消息时间戳锚定 |
-| `tests/recurrence.test.ts` | 11 | 每天 / 每周 / 工作日 / 每月 / 31 号跳月 |
-| `tests/reminder.test.ts` | 10 | 提前提醒的到点判定、窗口、额度 |
+[功能验收清单](docs/verification.md) · [架构](docs/architecture.md) · [开发指南](docs/development.md)
 
 ## 已知边界
 
