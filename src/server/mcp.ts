@@ -1,6 +1,6 @@
 ﻿import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { dayKeyOf, fmtTime, startOfDayMs } from "../shared/datetime.ts";
+import { addDays, dayKeyOf, fmtTime, startOfDayMs } from "../shared/datetime.ts";
 import type { ConflictChoice, DaylineEvent } from "../shared/types.ts";
 import { isRepeatRule, REPEAT_LABEL } from "../shared/recurrence.ts";
 import * as journal from "./journal.ts";
@@ -61,13 +61,23 @@ export const TOOL_DEFINITIONS = [
     inputSchema: { type: "object" as const, properties: {}, additionalProperties: false },
   },
   {
+    name: "dayline_week",
+    description: "查询本周或下周的完整日程，周一至周日。问下周请传 week=next。",
+    inputSchema: {
+      type: "object" as const,
+      properties: { week: { type: "string", enum: ["this", "next"] } },
+      required: ["week"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "dayline_list_events",
     description: "列出某段时间内的日程。不传日期则默认今天起 7 天。",
     inputSchema: {
       type: "object" as const,
       properties: {
         from: { type: "string", description: "起始日期 YYYY-MM-DD" },
-        to: { type: "string", description: "结束日期 YYYY-MM-DD（不含）" },
+        to: { type: "string", description: "结束日期 YYYY-MM-DD（含当天，单日查询与 from 相同）" },
       },
       additionalProperties: false,
     },
@@ -190,11 +200,19 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       );
     }
 
+    case "dayline_week": {
+      if (args.week !== "this" && args.week !== "next") return text("week 必须为 this 或 next", true);
+      const today = startOfDayMs(Date.now());
+      const offset = (new Date(today).getDay() + 6) % 7;
+      const monday = addDays(today, (args.week === "next" ? 7 : 0) - offset);
+      return runTool("dayline_list_events", { from: dayKeyOf(monday) });
+    }
     case "dayline_list_events": {
-      const from = parseDate(args.from) ?? startOfDayMs(Date.now());
-      const to = parseDate(args.to) ?? from + 7 * 86_400_000;
-      if (to <= from) return text("to 必须晚于 from", true);
-      const events = service.rangeEvents(from, to);
+      const from = args.from === undefined ? startOfDayMs(Date.now()) : parseDate(args.from);
+      if (from === null) return text("from 日期无效", true);
+      const to = args.to === undefined ? addDays(from, 6) : parseDate(args.to);
+      if (to === null || to < from) return text("to 日期无效或早于 from", true);
+      const events = service.rangeEvents(from, addDays(to, 1));
       if (events.length === 0) return text(`${dayKeyOf(from)} 到 ${dayKeyOf(to)} 之间没有安排。`);
       return text(
         [

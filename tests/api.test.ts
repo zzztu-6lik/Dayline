@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createApi } from "../src/server/api.ts";
+import { runTool } from "../src/server/mcp.ts";
 import { resetDbForTests } from "../src/server/db.ts";
 
 let dir: string;
@@ -13,12 +14,39 @@ beforeEach(() => {
   vi.stubEnv("DAYLINE_NOTES", join(dir, "notes"));
 });
 afterEach(() => {
+  vi.useRealTimers();
   resetDbForTests();
   vi.unstubAllEnvs();
   rmSync(dir, { recursive: true, force: true });
 });
 
 const app = createApi();
+
+it("includes Sunday through 23:59 but excludes Monday midnight", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 19, 12));
+  const midnight = new Date(2026, 11, 28).getTime();
+  for (const [title, startMs] of [["Exam", midnight - 60000], ["Breakfast", midnight]] as const) {
+    await request("/api/events", "POST", { title, startMs, endMs: startMs + 60000 });
+  }
+  for (const from of ["2026-12-21", "2026-12-27"]) {
+    const result = await runTool("dayline_list_events", { from, to: "2026-12-27" });
+    expect(result.content[0].text).toContain("Exam");
+    expect(result.content[0].text).not.toContain("Breakfast");
+  }
+  const week = await runTool("dayline_week", { week: "next" });
+  expect(week.content[0].text).toContain("Exam");
+  expect(week.content[0].text).not.toContain("Breakfast");
+});
+
+it("anchors weeks on Monday across New Year, even when today is Sunday", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2027, 0, 3, 12));
+  const current = await runTool("dayline_week", { week: "this" });
+  const next = await runTool("dayline_week", { week: "next" });
+  expect(current.content[0].text).toContain("2026-12-28 到 2027-01-03");
+  expect(next.content[0].text).toContain("2027-01-04 到 2027-01-10");
+});
 const startMs = new Date(2030, 5, 3, 10).getTime();
 const draft = { title: "阅读论文", startMs, endMs: startMs + 3600000 };
 const range = `/api/events?from=${startMs}&to=${draft.endMs}`;

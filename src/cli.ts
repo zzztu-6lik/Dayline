@@ -95,7 +95,8 @@ function writeProjectInstruction(targetDir: string): { file: string; action: str
 const HELP = `Dayline CLI
 
   today                              今天几号 + 今天的安排
-  list  --from YYYY-MM-DD [--to ...] 查某个区间的安排
+  week  --week this|next             本周或下周（周一至周日）
+  list  --from YYYY-MM-DD [--to ...] 查某个区间的安排（含结束当天）
   add   --title 标题 [--date] [--start] [--end] [--all-day] [--notes]
        [--repeat daily|weekly|weekdays|monthly] [--remind 15]
                                      写一条日程；--remind 表示提前 N 分钟推微信
@@ -148,6 +149,9 @@ async function main(): Promise<void> {
       result = await runTool("dayline_today", {});
       break;
 
+    case "week":
+      result = await runTool("dayline_week", { week: text(flags.week) });
+      break;
     case "list":
       result = await runTool("dayline_list_events", {
         from: text(flags.from),

@@ -236,7 +236,11 @@ npm start
 
 它自己去查今天、算周三、发现 15:00 有面试，然后把冲突摆给你选。
 
-**八个工具**：`dayline_today`（今天几号 + 安排，给模型算相对日期的锚点）、`dayline_list_events`、`dayline_add_event`、`dayline_pending_conflicts`、`dayline_resolve_conflict`、`dayline_stop_series`、`dayline_write_note`、`dayline_journal`。
+查询本周或下周用 `dayline_week`（week 传 this 或 next），命令行用 `node src/cli.ts week --week next`。每周从周一到周日。
+
+`dayline_list_events` 和 CLI 的 `list` 现在包含结束日期当天。旧脚本若多传了一天，请改为实际结束日期。单日查询可传相同的 from 和 to。
+
+其他工具包括 `dayline_today`、`dayline_add_event`、`dayline_pending_conflicts`、`dayline_resolve_conflict`、`dayline_stop_series`、`dayline_write_note`、`dayline_journal`。
 
 #### 哪些客户端能接（按实测状态分）
 
