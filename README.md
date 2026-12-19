@@ -358,16 +358,9 @@ node src/cli.ts pending
 node src/cli.ts resolve --id 9957f463 --choice keep_both
 ```
 
-仓库根目录的 [`AGENTS.md`](AGENTS.md) 是给 agent 看的说明书：先查今天、相对日期自己换算、**遇到冲突必须问用户**。
+在支持全局 MCP 的桌面客户端配置一次即可跨项目使用。Dayline 连接时提供操作说明和工具描述，包括用 `dayline_study_plan` 同步学习计划。升级后请重新连接。客户端是否采纳说明取决于其实现。
 
-**别的项目怎么用**（不用复制 Dayline）：
-
-```bash
-cd /path/to/dayline && npm link      # 一次
-cd D:/PycharmProjects/dp && dayline init   # 每个项目一次
-```
-
-`dayline init` 只往那个项目的 `AGENTS.md` 追加一段带标记的说明，重复执行只更新这一段。
+无需逐项目运行 `dayline init`。该命令仅供需要本地提示的用户选用，执行时会在当前项目的 `AGENTS.md` 中新增或替换 Dayline 标记段。
 
 ### 7. 提醒：早报 + 到点 + 电脑通知
 

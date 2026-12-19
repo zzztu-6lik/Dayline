@@ -28,7 +28,7 @@ const END = "<!-- dayline:end -->";
 
 /** 给别的项目用的一小段说明——不是把 Dayline 复制过去，只是告诉 agent 门在哪 */
 function projectSnippet(): string {
-  const rules = fs.readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8").trim();
+  const rules = "日程、学习计划和学习记录请使用 Dayline MCP，遵循服务返回的说明和工具描述。";
   return `${BEGIN}\n${rules}\n${END}`;
 }
 

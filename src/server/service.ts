@@ -61,6 +61,30 @@ export function materialize(draft: EventDraft, options: AddOptions = {}): Omit<D
 }
 
 /** 判定只需要看目标时间附近的事件，没必要把整库读出来。 */
+export function saveStudyPlan(startMs: number, markdown: string) {
+  const day = dayKeyOf(startMs);
+  const existing = store.listEventsByDayKey(day).find(e => e.source === "study-plan");
+  const previous = existing?.notePath ? notesStore.readNote(existing.id)?.content : undefined;
+  if (existing?.notePath && previous === undefined) throw new Error("原计划文件不可读，已停止追加");
+  const section = /^#{2,3} /m.test(markdown) ? markdown : "## 学习任务\n\n" + markdown;
+  const content = previous
+    ? (previous.trimEnd().endsWith(section) ? previous : previous.trimEnd() + "\n\n" + section)
+    : `# ${day} 学习计划\n\n${section}`;
+  if (existing) return notesStore.saveNote(existing.id, content);
+  const id = randomUUID();
+  const now = new Date().toISOString();
+  store.insertEvent({
+    ...materialize({ title: "学习计划", startMs, allDay: true, source: "study-plan" }),
+    id, createdAt: now, updatedAt: now, batchId: null,
+  });
+  try {
+    return notesStore.saveNote(id, content);
+  } catch (error) {
+    store.deleteEvent(id);
+    throw error;
+  }
+}
+
 function nearbyEvents(startMs: number): DaylineEvent[] {
   const from = startOfDayMs(startMs) - DAY_MS;
   const to = startOfDayMs(startMs) + 2 * DAY_MS;

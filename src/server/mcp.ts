@@ -1,6 +1,7 @@
 ﻿import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { addDays, dayKeyOf, fmtTime, startOfDayMs } from "../shared/datetime.ts";
+import { createRequire } from "node:module";
 import { findDate } from "./extract.ts";
 import type { ConflictChoice, DaylineEvent } from "../shared/types.ts";
 import { isRepeatRule, REPEAT_LABEL } from "../shared/recurrence.ts";
@@ -166,6 +167,17 @@ function addOne(args: Record<string, unknown>): ToolResult & { paused?: boolean 
   );
 }
 
+const { version } = createRequire(import.meta.url)("../../package.json") as { version: string };
+const planRule = "生成或补充学习计划时，即使已保存项目计划文件，也要同步到 Dayline，除非用户只要草稿或本地文件。首次传完整 Markdown，补充只传新增章节。不要用普通日程或日记代替。";
+const instructions = [
+  "所有工作区统一使用 Dayline MCP。学习计划调用 dayline_study_plan。" + planRule + "分别报告项目和日历保存结果。",
+  "学习回顾用 dayline_journal 追加，当天省略 day。指定事件笔记用 dayline_write_note，先确认真实事件 ID。",
+  "单条安排用 dayline_add_event，多条一次用 dayline_add_events。保留常用相对日期，未给时间用全天。首次传地点备注，准点提醒传 0，未要求提醒则省略。",
+  "冲突或相似时列出候选，等用户决定再用 dayline_resolve_conflict。暂停后只续交未处理项。",
+  "仅按需查询。周查询直接用 dayline_week，区间用 dayline_list_events，包含首尾日期。无需例行预查今天或健康检查。",
+  "工具缺失或失败时报告未完成，禁止用 CLI 或 HTTP 代替。结果不明时先核实，不重复写入。",
+].join("\n");
+
 export const TOOL_DEFINITIONS = [
   {
     name: "dayline_today",
@@ -257,6 +269,19 @@ export const TOOL_DEFINITIONS = [
         markdown: { type: "string", description: "笔记正文，markdown 格式" },
       },
       required: ["event_id", "markdown"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "dayline_study_plan",
+    description: planRule + "仅当用户另要提醒时再建定时事件。",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        date: { type: "string", description: "明天、后天、下周三或 YYYY-MM-DD" },
+        markdown: { type: "string", description: "完整计划正文，使用 ## 阶段、### 任务和清单。不写一级标题，不包代码围栏。补充时仅写新内容。" },
+      },
+      required: ["date", "markdown"],
       additionalProperties: false,
     },
   },
@@ -413,6 +438,14 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
       return text(`✅ 已写入笔记 notes/${view.fileName}（${event.title}）`);
     }
 
+    case "dayline_study_plan": {
+      const date = writeDate(args.date);
+      if (!args.date || date === null || typeof args.markdown !== "string" || !args.markdown.trim()) {
+        return text("请提供有效的计划日期和 Markdown 正文", true);
+      }
+      const plan = service.saveStudyPlan(date, args.markdown.trim());
+      return text(`${dayKeyOf(date)} 学习计划已保存到 ${plan.fileName}，点击日历中的学习计划查看。`);
+    }
     case "dayline_journal": {
       const content = typeof args.content === "string" ? args.content : "";
       const source = typeof args.source === "string" ? args.source : "对话";
@@ -434,8 +467,8 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
 
 export function createMcpServer(): Server {
   const server = new Server(
-    { name: "dayline", version: "0.1.0" },
-    { capabilities: { tools: {} }, instructions: "多条一次调用 dayline_add_events，单条用 dayline_add_event，保留常用相对日期原文。整理学习笔记后直接用 dayline_journal 追加，当天省略 day。无需预查今天或健康检查。冲突先问用户。仅按需查询，周查询直接用 dayline_week。失败时报告错误，禁止改用 CLI 或 HTTP。" },
+    { name: "dayline", version },
+    { capabilities: { tools: {} }, instructions },
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOL_DEFINITIONS }));
