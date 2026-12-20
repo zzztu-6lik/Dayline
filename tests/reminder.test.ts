@@ -6,10 +6,24 @@ import {
   reminderDueAt,
   reminderLabel,
 } from "../src/shared/reminder.ts";
+import { resolveRemindBeforeMin } from "../src/server/service.ts";
 
 const at = (hour: number, minute = 0) => new Date(2026, 11, 7, hour, minute).getTime();
 
 describe("提醒时刻", () => {
+  it("未指定时默认提前 30 分钟", () => {
+    const now = at(10);
+    expect(resolveRemindBeforeMin(at(11), false, null, now)).toBe(30);
+  });
+  it("进入提前窗口后自动改为准点提醒", () => {
+    const now = at(10);
+    expect(resolveRemindBeforeMin(now + 2 * 60_000, false, 5, now)).toBe(0);
+  });
+  it("明确准点和全天事件保持原语义", () => {
+    const now = at(10);
+    expect(resolveRemindBeforeMin(at(11), false, 0, now)).toBe(0);
+    expect(resolveRemindBeforeMin(at(11), true, null, now)).toBeNull();
+  });
   it("准点提醒与关闭提醒不同", () => {
     expect(reminderDueAt({ startMs: at(15), remindBeforeMin: 0 })).toBe(at(15));
     expect(reminderLabel(0)).toBe("准点提醒");

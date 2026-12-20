@@ -16,6 +16,22 @@ import * as notesStore from "./notes.ts";
 import { getSettings, saveSettings, type Settings } from "./settings.ts";
 import * as store from "./store.ts";
 
+const DEFAULT_REMIND_BEFORE_MIN = 30;
+
+/** 统一计算提醒方式，所有写入口都会经过这里。 */
+export function resolveRemindBeforeMin(
+  startMs: number,
+  allDay: boolean,
+  requested: number | null | undefined,
+  now = Date.now(),
+): number | null {
+  if (allDay) return null;
+  const minutes = requested ?? DEFAULT_REMIND_BEFORE_MIN;
+  if (minutes <= 0) return 0;
+  // 创建时已经进入提前提醒窗口，改为准点提醒，避免错过提前通知。
+  return startMs - minutes * 60_000 <= now ? 0 : minutes;
+}
+
 export interface AddOutcome {
   kind: ClassifyKind;
   event: DaylineEvent | null;
@@ -55,7 +71,7 @@ export function materialize(draft: EventDraft, options: AddOptions = {}): Omit<D
     tags: ensureTags(draft.title, [...(draft.tags ?? []), ...(options.tags ?? [])]),
     notePath: null,
     seriesId: null,
-    remindBeforeMin: draft.remindBeforeMin ?? null,
+    remindBeforeMin: resolveRemindBeforeMin(startMs, allDay, draft.remindBeforeMin),
     remindedAt: null,
   };
 }
