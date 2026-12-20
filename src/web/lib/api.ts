@@ -129,6 +129,9 @@ export interface StatsResponse {
 }
 
 export const api = {
+  quick: (text: string) => request<{ kinds: string[]; reminder?: string }>("/api/quick", {
+    method: "POST", body: JSON.stringify({ text }),
+  }),
   events: (from: number, to: number) =>
     request<{ events: DaylineEvent[] }>(`/api/events?from=${from}&to=${to}`),
 
@@ -200,7 +203,7 @@ export const api = {
 
   notifyPending: () =>
     request<{
-      items: { id: string; title: string; startMs: number; remindBeforeMin: number | null }[];
+      items: { id: string; title: string; startMs: number; endMs: number; notes: string; remindBeforeMin: number | null }[];
     }>("/api/notify/pending"),
 
   search: (q: string) => request<{ events: DaylineEvent[] }>(`/api/search?q=${encodeURIComponent(q)}`),

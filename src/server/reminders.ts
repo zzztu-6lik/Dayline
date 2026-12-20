@@ -23,7 +23,7 @@ export async function runReminders(now = Date.now()): Promise<ReminderRun> {
   const settings = getSettings();
   const channel = settings.reminderChannel ?? "desktop";
   const toPush = channel === "push" || channel === "both";
-  const toDesktop = channel === "desktop" || channel === "both";
+  if (!toPush) return { sent: 0, skipped: 0 };
 
   if (toPush && !settings.pushUrl) {
     return { sent: 0, skipped: 0, reason: "没有配置推送地址" };
@@ -58,8 +58,6 @@ export async function runReminders(now = Date.now()): Promise<ReminderRun> {
       const result = await sendPush(settings.pushUrl, title, body);
       store.logPush("reminder", event.title, result.ok ? "sent" : "failed");
       if (result.ok) sent += 1;
-    } else if (toDesktop) {
-      store.logPush("desktop", event.title, "sent");
     }
 
     store.markReminded(event.id, at);
@@ -69,6 +67,8 @@ export async function runReminders(now = Date.now()): Promise<ReminderRun> {
 }
 
 export interface DueReminder {
+  endMs: number;
+  notes: string;
   id: string;
   title: string;
   startMs: number;
@@ -78,7 +78,10 @@ export interface DueReminder {
 
 /** 给网页用：最近几分钟内到点的提醒，前端自己去重 */
 export function recentReminders(now = Date.now(), windowMs = 8 * 60_000): DueReminder[] {
-  return store.listDueReminders(now, windowMs).map((event) => ({
+  if (getSettings().reminderChannel === "push") return [];
+  return store.listDueReminders(now, windowMs, true).map((event) => ({
+    endMs: event.endMs,
+    notes: event.source === "quick" ? "" : event.notes,
     id: event.id,
     title: event.title,
     startMs: event.startMs,

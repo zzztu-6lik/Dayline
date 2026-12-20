@@ -50,7 +50,8 @@ export function playChime(): void {
   if (!ctx || ctx.state !== "running") return;
 
   const master = ctx.createGain();
-  master.gain.value = 0.16;
+  // 独立于系统音量，仅提高网页提示音的增益。
+  master.gain.value = 0.32;
   master.connect(ctx.destination);
 
   const notes = [

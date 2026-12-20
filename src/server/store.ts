@@ -400,11 +400,11 @@ export function listRecentBatches(limit = 20): Batch[] {
 // ---------------------------------------------------------------- 提醒与推送记录
 
 /** 到点该提醒的事件（窗口由调用方给，避免服务重启后漏掉） */
-export function listDueReminders(now: number, windowMs: number): DaylineEvent[] {
+export function listDueReminders(now: number, windowMs: number, includeSent = false): DaylineEvent[] {
   const rows = getDb()
     .prepare(
       `SELECT * FROM events
-        WHERE remind_before_min IS NOT NULL AND reminded_at IS NULL
+        WHERE remind_before_min IS NOT NULL ${includeSent ? "" : "AND reminded_at IS NULL"}
           AND status = 'planned' AND all_day = 0
           AND (start_ms - remind_before_min * 60000) <= ?
           AND (start_ms - remind_before_min * 60000) > ?`,

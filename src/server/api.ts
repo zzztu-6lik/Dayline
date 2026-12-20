@@ -118,6 +118,28 @@ export function createApi() {
   });
 
   /** 一句话写日程：和网页上的「说一句」完全一样，冲突照样进待定 */
+  app.post("/api/quick", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const input = typeof body?.text === "string" ? body.text.trim() : "";
+    if (!input) return c.json(badRequest("请输入日程"), 400);
+    const now = Date.now();
+    const timer = input.match(/^(\d{1,5})\s*(秒|分钟|小时)\s*之?后[，,\s]*提醒我\s*([^；;\n]+)$/);
+    if (timer && Number(timer[1]) > 0 && timer[3].trim()) {
+      const unitMs = timer[2] === "小时" ? 3600000 : timer[2] === "分钟" ? 60000 : 1000;
+      const startMs = now + Number(timer[1]) * unitMs;
+      const outcome = service.addEvent({
+        title: timer[3].trim(), startMs, allDay: false, remindBeforeMin: 0, notes: input, source: "quick",
+      });
+      return c.json({ ok: true, kinds: [outcome.kind], reminder: fmtTime(startMs) });
+    }
+    const parsed = await extractCandidates(input, now, undefined, { ruleFirst: true });
+    if (!parsed.candidates.length) return c.json(badRequest("没听出时间，请补充日期或时间"), 422);
+    const kinds = parsed.candidates.map(item => service.addEvent({
+      ...item, notes: item.evidence ?? "", source: "quick",
+    }).kind);
+    return c.json({ ok: true, kinds });
+  });
+
   app.post("/api/say", async (c) => {
     const body = (await c.req.json().catch(() => null)) as { text?: string } | null;
     if (!body?.text?.trim()) return c.json(badRequest("缺 text"), 400);

@@ -22,6 +22,28 @@ afterEach(() => {
 
 const app = createApi();
 
+it("saves a relative reminder across midnight and respects conflicts", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const now = new Date(2030, 5, 3, 23, 55).getTime();
+  vi.setSystemTime(now);
+  const add = (text: string) => request("/api/quick", "POST", { text });
+  expect(await add("10分钟之后提醒我参加ZTR面试")).toMatchObject({ reminder: "00:05" });
+  expect((await add("10分钟后提醒我健身")).kinds).toEqual(["conflict"]);
+  expect((await request(`/api/events?from=${now}&to=${now + 900000}`)).events)
+    .toMatchObject([{ title: "参加ZTR面试", startMs: now + 600000, remindBeforeMin: 0, allDay: false }]);
+});
+
+it("parses seconds and minutes countdown text without an LLM", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const now = new Date(2030, 5, 3, 12).getTime();
+  vi.setSystemTime(now);
+  for (const [text, delay] of [["10秒后提醒我参加ZTR面试", 10000], ["10分钟后提醒我参加ZTR二面", 600000]] as const) {
+    const result = await request("/api/quick", "POST", { text });
+    expect(result.ok).toBe(true);
+    expect(result.reminder).toBe(new Date(now + delay).toTimeString().slice(0, 5));
+  }
+});
+
 it("includes Sunday through 23:59 but excludes Monday midnight", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 19, 12));
