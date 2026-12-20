@@ -49,6 +49,15 @@
   }
 }
 
+/* 设置页的辅助文字原先普遍只有 10~11px，阅读时显得过小。 */
+.settings-content .text-\[11px\] {
+  font-size: 12px;
+}
+
+.settings-content .text-\[10px\] {
+  font-size: 11px;
+}
+
 @keyframes dayline-in {
   from {
     opacity: 0;

@@ -214,7 +214,7 @@ export function SettingsModal({ onClose, onSaved }: Props) {
       {!settings ? (
         <p className="py-8 text-center text-sm text-stone-400">载入中…</p>
       ) : (
-        <div className="space-y-5">
+        <div className="settings-content space-y-5">
           <section className="rounded-xl border border-stone-200 p-3">
             <div className="flex items-center justify-between">
               <div>
@@ -587,7 +587,7 @@ export function SettingsModal({ onClose, onSaved }: Props) {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-[13px] font-medium text-stone-800">界面字号</p>
-                <p className="mt-0.5 text-[11px] text-stone-400">觉得字小就调大，只影响这台机器</p>
+                <p className="mt-0.5 text-xs text-stone-400">觉得字小就调大，只影响这台机器</p>
               </div>
               <button
                 type="button"
@@ -596,7 +596,7 @@ export function SettingsModal({ onClose, onSaved }: Props) {
                   setBold(next);
                   setBoldOn(next);
                 }}
-                className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] transition ${
+                  className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs transition ${
                   boldOn
                     ? "border-stone-900 bg-stone-900 text-white"
                     : "border-stone-200 text-stone-600 hover:border-stone-300"
@@ -614,7 +614,7 @@ export function SettingsModal({ onClose, onSaved }: Props) {
                     setScale(item.value);
                     setScaleOn(item.value);
                   }}
-                  className={`flex-1 rounded-lg border py-1.5 text-[11px] transition ${
+                  className={`flex-1 rounded-lg border py-1.5 text-xs transition ${
                     scaleOn === item.value
                       ? "border-stone-900 bg-stone-900 text-white"
                       : "border-stone-200 text-stone-600 hover:border-stone-300"
