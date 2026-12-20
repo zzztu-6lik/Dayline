@@ -263,7 +263,7 @@ export function SettingsModal({ onClose, onSaved }: Props) {
                 </label>
                 <select
                   id="reminder-channel"
-                  className="input h-7 w-40 shrink-0 text-[11px]"
+                  className="input h-9 w-40 shrink-0 text-[11px]"
                   value={settings.reminderChannel}
                   onChange={async (event) => {
                     const value = event.target.value as "desktop" | "push" | "both";
