@@ -56,7 +56,8 @@ export function EventModal({
   const [category, setCategory] = useState<Category>(event ? categoryOf(event) : "job");
   const [notes, setNotes] = useState(event?.notes ?? draft?.notes ?? "");
   const [repeat, setRepeat] = useState<RepeatRule | "none">("none");
-  const [remind, setRemind] = useState<number | null>(event?.remindBeforeMin ?? null);
+  // 新建有时间的事件默认提前 30 分钟，编辑事件保留已保存的设置。
+  const [remind, setRemind] = useState<number | null>(event ? event.remindBeforeMin : 30);
   const [quotaLeft, setQuotaLeft] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
