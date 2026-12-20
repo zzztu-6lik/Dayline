@@ -1,6 +1,6 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DAY_MS, addMonths, dateLabel, dayKeyOf, monthLabel, monthMatrix, startOfDayMs } from "../shared/datetime.ts";
-import type { Candidate, ConflictChoice, DaylineEvent, EventDraft, PendingItem } from "../shared/types.ts";
+import type { ConflictChoice, DaylineEvent, EventDraft, PendingItem } from "../shared/types.ts";
 import type { RepeatRule } from "../shared/recurrence.ts";
 import { api, setPin } from "./lib/api.ts";
 import { askNotifyPermission, claim, notifyPermission, showNotification } from "./lib/notify.ts";
@@ -16,6 +16,7 @@ import { SettingsModal } from "./components/SettingsModal.tsx";
 import { NoteModal } from "./components/NoteModal.tsx";
 import { StatsModal } from "./components/StatsModal.tsx";
 import { QuickAdd } from "./components/QuickAdd.tsx";
+import { countdown } from "../shared/countdown.ts";
 import { SearchBox } from "./components/SearchBox.tsx";
 import { MonthPicker } from "./components/MonthPicker.tsx";
 
@@ -50,7 +51,7 @@ export default function App() {
   const [notifyState, setNotifyState] = useState<NotificationPermission | "unsupported">(() =>
     notifyPermission(),
   );
-  const [reminders, setReminders] = useState<{ id: string; title: string; line: string }[]>([]);
+  const [reminders, setReminders] = useState<{ id: string; title: string; line: string; notes?: string; time?: string }[]>([]);
   const soundOn = useRef(getSoundOn());
   const currentDiscardPending = useRef<string | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -96,10 +97,13 @@ export default function App() {
             if (!claim(item.id)) continue;
 
             const when = new Date(item.startMs).toTimeString().slice(0, 5);
-            const line = `${when} 开始${item.remindBeforeMin ? `（提前 ${item.remindBeforeMin} 分钟）` : ""}`;
+            const line = item.remindBeforeMin === 0
+              ? `${when} 准点开始`
+              : `${when} 开始${item.remindBeforeMin ? `（提前 ${item.remindBeforeMin} 分钟）` : ""}`;
             showNotification(item.id, `Dayline · ${item.title}`, line);
             if (soundOn.current) playChime();
-            setReminders((current) => [...current, { id: item.id, title: item.title, line }]);
+            const time = item.endMs ? `${when} – ${new Date(item.endMs).toTimeString().slice(0, 5)} · ${Math.round((item.endMs - item.startMs) / 60000)} 分钟` : undefined;
+            setReminders((current) => [...current, { id: item.id, title: item.title, line, time, notes: item.notes }]);
           }
         })
         .catch(() => {
@@ -108,7 +112,11 @@ export default function App() {
     };
     tick();
     const timer = window.setInterval(tick, 30_000);
+    window.addEventListener("focus", tick);
+    window.addEventListener("dayline:check-due", tick);
     return () => {
+      window.removeEventListener("focus", tick);
+      window.removeEventListener("dayline:check-due", tick);
       window.clearInterval(timer);
       window.removeEventListener("dayline:test-reminder", onTest);
     };
@@ -121,7 +129,7 @@ export default function App() {
   const notify = useCallback((text: string, tone: Toast["tone"] = "ok") => {
     setToast({ id: Date.now(), text, tone });
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 3200);
+    toastTimer.current = window.setTimeout(() => setToast(null), 10000);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -213,23 +221,36 @@ export default function App() {
   };
 
   /** 一句话加事件：解析结果直接写成事件，撞时间照样进待定 */
-  const quickAdd = async (candidates: Candidate[]) => {
-    let created = 0;
-    let pending = 0;
-    for (const candidate of candidates) {
-      const res = await api.create({
-        title: candidate.title,
-        startMs: candidate.startMs,
-        endMs: candidate.endMs ?? undefined,
-        allDay: candidate.allDay,
-        notes: candidate.evidence ?? "",
-        tags: candidate.tags ?? [],
-        source: "quick",
+  const quickAdd = async (input: string) => {
+    const timer = countdown(input);
+    if (timer) {
+      const result = await api.create({
+        title: timer.title, startMs: Date.now() + timer.delay, allDay: false, notes: input, source: "quick",
       });
-      if (res.kind === "conflict" || res.kind === "similar") pending += 1;
-      else if (res.kind !== "duplicate") created += 1;
+      if (result.event) {
+        const event = result.event;
+        selectDay(startOfDayMs(event.startMs));
+        setEvents(items => [...items.filter(e => e.id !== event.id), event].sort((a,b) => a.startMs - b.startMs));
+        const reminderText = event.remindBeforeMin === 0
+          ? "准点提醒"
+          : event.remindBeforeMin === null
+            ? "不提醒"
+            : `提前 ${event.remindBeforeMin} 分钟提醒`;
+        notify(`已保存「${event.title}」 · ${new Date(event.startMs).toTimeString().slice(0, 5)} 开始，${reminderText}`);
+        if (timer.delay <= 3600000) {
+          window.setTimeout(() => window.dispatchEvent(new Event("dayline:check-due")),
+            Math.max(0, event.startMs - Date.now()) + 150);
+        }
+      } else {
+        notify(result.kind === "duplicate" ? "已有相同日程，未重复添加" : "未写入，请查看待定事项", "warn");
+      }
+      void refresh();
+      return;
     }
-    if (created > 0 && pending === 0) notify(`已记上 ${created} 条`);
+    const { kinds, reminder } = await api.quick(input);
+    const created = kinds.filter(k => k === "created" || k === "merged").length;
+    const pending = kinds.filter(k => k === "conflict" || k === "similar").length;
+    if (created > 0 && pending === 0) notify(reminder ? `已设置 ${reminder} 提醒` : `已记上 ${created} 条`);
     else if (created > 0) notify(`记上 ${created} 条，${pending} 条撞了时间已进待定`, "warn");
     else if (pending > 0) notify("都有冲突，先去「待定」里处理", "warn");
     else notify("这些已经记过了", "warn");
@@ -316,25 +337,27 @@ export default function App() {
     <div className="min-h-screen">
       {/* 到点提醒：页面内横幅，不依赖 Windows 的通知开关 */}
       {reminders.length > 0 ? (
-        <div className="fixed bottom-5 right-5 z-50 flex w-[380px] flex-col gap-2.5">
+        <div role="status" className="fixed bottom-4 right-4 z-50 flex max-h-[70vh] w-[min(500px,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto rounded-2xl shadow-2xl">
           {reminders.map((item) => (
             <div
               key={item.id}
-              className="rounded-2xl border border-stone-700 bg-stone-900 px-4 py-3.5 text-white shadow-2xl"
+              className="rounded-2xl border border-stone-700 bg-stone-900 p-5 text-white sm:p-6"
             >
               <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-amber-300">
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                    到点提醒
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-amber-300">
+                    <span className="h-2 w-2 rounded-full bg-amber-400" />
+                    Dayline · 到点提醒
                   </p>
-                  <p className="mt-1 text-[16px] font-semibold leading-snug">{item.title}</p>
-                  <p className="mt-0.5 text-[12px] text-stone-400">{item.line}</p>
+                  <p className="mt-3 break-words text-2xl font-semibold leading-snug sm:text-3xl">{item.title}</p>
+                  <p className="mt-2 text-lg tabular-nums text-stone-200">{item.time ?? item.line}</p>
+                  {item.time && <p className="mt-1 text-sm text-amber-200">{item.line}</p>}
+                  {item.notes && <p className="mt-3 line-clamp-3 break-words border-t border-stone-700 pt-3 text-sm leading-6 text-stone-300">{item.notes}</p>}
                 </div>
                 <button
                   type="button"
                   aria-label="关掉"
-                  className="shrink-0 rounded-md px-1.5 py-0.5 text-[15px] leading-none text-stone-500 transition hover:bg-stone-800 hover:text-white"
+                  className="shrink-0 rounded-md px-1.5 py-0.5 text-xl leading-none text-stone-400 transition hover:bg-stone-800 hover:text-white"
                   onClick={() => setReminders((current) => current.filter((r) => r.id !== item.id))}
                 >
                   ✕
@@ -475,7 +498,7 @@ export default function App() {
 
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
           <div className="order-2 min-w-0 flex-1 pr-8 lg:order-1">
-            <QuickAdd onCandidates={quickAdd} onEmpty={(text) => notify(text, "warn")} />
+            <QuickAdd onSubmit={quickAdd} onEmpty={(text) => notify(text, "warn")} />
             <MonthGrid
               cursorMs={cursor}
               selectedDayMs={selectedDay}
@@ -485,7 +508,8 @@ export default function App() {
               onAddAt={(dayMs, hour) => setModal({ kind: "event", startMs: dayMs + hour * 3_600_000 })}
               onMoveEvent={moveEvent}
               onShiftMonth={(delta) => setCursor(addMonths(cursor, delta))}
-              onOpenEvent={(event) => setModal({ kind: "event", event })}
+              onOpenEvent={(event) => event.source === "study-plan" && event.notePath
+                ? setModal({ kind: "note", event }) : setModal({ kind: "event", event })}
             />
             <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-stone-400">
               <span className="flex items-center gap-1.5">
