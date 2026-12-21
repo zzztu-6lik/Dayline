@@ -55,6 +55,11 @@ it("discovers MCP tools and reads a Sunday write through stdio", async () => {
       name: "dayline_add_event", arguments: { date: "2026-02-30", title: "无效日期" },
     });
     expect(invalid.isError).toBe(true);
+    const wrongTool = await client.callTool({
+      name: "dayline_add_event", arguments: { title: "学习计划", notes: "## 明天\n阅读 MCP" },
+    });
+    expect(wrongTool.isError).toBe(true);
+    expect(JSON.stringify(wrongTool.content)).toContain("dayline_study_plan");
     for (const content of ["学习事务", "验证回滚"]) {
       const note = await client.callTool({ name: "dayline_journal", arguments: { content, source: "test" } });
       expect(note.isError).toBeFalsy();

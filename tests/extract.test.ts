@@ -95,12 +95,37 @@ describe("模型抽不出来时退回规则", () => {
 });
 
 describe("学习日记按 AI 分块", () => {
+  it("每次追加内容都有时间小标题", async () => {
+    const { formatJournalEntry } = await import("../src/server/journal.ts");
+    expect(formatJournalEntry(new Date(2026, 11, 21, 23, 5).getTime(), "完成 MCP 复盘"))
+      .toBe("### 23:05 学习记录\n\n完成 MCP 复盘");
+  });
+
   it("同一来源写两次，堆在自己那一块里", async () => {
     const { insertIntoBlock } = await import("../src/server/journal.ts");
     const once = insertIntoBlock("# 2026-12-08 学习日记\n\n> 说明\n", "## DSH", "第一段");
     const twice = insertIntoBlock(once, "## DSH", "第二段");
     expect(twice).toContain("## DSH\n\n第一段\n\n第二段");
     expect(twice.match(/## DSH/g)?.length).toBe(1);
+  });
+
+  it("目录按 AI 分组，章节作为子项", async () => {
+    const { groupHeadings } = await import("../src/web/components/NoteModal.tsx");
+    expect(groupHeadings([
+      { level: 2, text: "DSH", id: "dsh" },
+      { level: 3, text: "15:00 学习记录", id: "dsh-1" },
+      { level: 3, text: "22:00 学习记录", id: "dsh-2" },
+      { level: 2, text: "Kimi", id: "kimi" },
+      { level: 3, text: "复盘", id: "kimi-1" },
+    ])).toEqual([
+      { source: { level: 2, text: "DSH", id: "dsh" }, chapters: [
+        { level: 3, text: "15:00 学习记录", id: "dsh-1" },
+        { level: 3, text: "22:00 学习记录", id: "dsh-2" },
+      ] },
+      { source: { level: 2, text: "Kimi", id: "kimi" }, chapters: [
+        { level: 3, text: "复盘", id: "kimi-1" },
+      ] },
+    ]);
   });
 
   it("不同来源各占一块，互不覆盖", async () => {

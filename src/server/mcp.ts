@@ -75,7 +75,7 @@ const eventSchema = {
     start: { type: "string", description: "开始时间 HH:mm，不传表示全天事件" },
     end: { type: "string", description: "结束时间 HH:mm，可省略（默认 1 小时）" },
     all_day: { type: "boolean", description: "是否为全天事件" },
-    notes: { type: "string", description: "补充说明，可省略" },
+    notes: { type: "string", description: "地点或简短补充说明，可省略。不要把学习计划或学习笔记写在这里，分别使用 dayline_study_plan / dayline_journal" },
     remind_before: {
       type: "number",
       description:
@@ -96,6 +96,13 @@ function addOne(args: Record<string, unknown>): ToolResult & { paused?: boolean 
   const stop = (message: string, error = false) => ({ ...text(message, error), paused: true });
   const title = typeof args.title === "string" ? args.title.trim() : "";
   if (!title) return stop("缺少 title", true);
+
+  if (/学习计划|学习日记|学习笔记/.test(title)) {
+    return stop(
+      "这不是普通日程：学习计划请调用 dayline_study_plan，已完成的学习记录请调用 dayline_journal，避免把 Markdown 内容写进事件备注。",
+      true,
+    );
+  }
 
   const dayMs = writeDate(args.date);
   if (dayMs === null) return stop("日期无效，未写入日程，请确认日期", true);
@@ -168,10 +175,10 @@ function addOne(args: Record<string, unknown>): ToolResult & { paused?: boolean 
 }
 
 const { version } = createRequire(import.meta.url)("../../package.json") as { version: string };
-const planRule = "生成或补充学习计划时，即使已保存项目计划文件，也要同步到 Dayline，除非用户只要草稿或本地文件。首次传完整 Markdown，补充只传新增章节。不要用普通日程或日记代替。";
+const planRule = "生成或补充学习计划时，即使已保存项目计划文件，也要同步到 Dayline，除非用户只要草稿或本地文件。首次传完整 Markdown，补充只传新增章节。学习计划必须使用此工具，不要写入普通日程或学习日记。";
 const instructions = [
   "所有工作区统一使用 Dayline MCP。学习计划调用 dayline_study_plan。" + planRule + "分别报告项目和日历保存结果。",
-  "学习回顾用 dayline_journal 追加，当天省略 day。指定事件笔记用 dayline_write_note，先确认真实事件 ID。",
+  "学习回顾用 dayline_journal 追加，必须传 source 标明是哪一个 AI，当天省略 day。日记只写已经完成的学习、复盘和心得，不要把明天计划、学习计划或睡前阅读安排写进日记。指定事件笔记用 dayline_write_note，先确认真实事件 ID。",
   "单条安排用 dayline_add_event，多条一次用 dayline_add_events。保留常用相对日期，未给时间用全天。首次传地点备注，准点提醒传 0，未要求提醒则省略。",
   "冲突或相似时列出候选，等用户决定再用 dayline_resolve_conflict。暂停后只续交未处理项。",
   "仅按需查询。周查询直接用 dayline_week，区间用 dayline_list_events，包含首尾日期。无需例行预查今天或健康检查。",
@@ -210,7 +217,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: "dayline_add_event",
     description:
-      "把一件事写进日历。没有时间冲突会直接写入并返回结果；如果同一时间已有事件，不会写入，而是返回冲突详情，这时你必须先问用户怎么处理，再调用 dayline_resolve_conflict。",
+      "把一件事写进日历。notes 只放地点或简短说明，不要用它保存学习计划或学习笔记。没有时间冲突会直接写入并返回结果；如果同一时间已有事件，不会写入，而是返回冲突详情，这时你必须先问用户怎么处理，再调用 dayline_resolve_conflict。",
     inputSchema: eventSchema,
   },
   {
@@ -288,7 +295,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: "dayline_journal",
     description:
-      "把「今天学了/做了什么」追加进当天的学习日记（一天一个 .md，只追加不覆盖）。用户在对话里回顾学到了什么、做完什么的时候用它，不要拿去建日程。会在日历当天留一条全天「学习日记」当锚点。",
+      "把已经完成的学习、复盘或心得追加进当天的学习日记（一天一个 .md，只追加不覆盖）。必须传 source 标明来源 AI。只记录过去发生的内容，不要写明天计划、学习计划或睡前阅读安排，那些必须调用 dayline_study_plan。每次追加会按 AI 来源和时间生成 Markdown 小节，并在日历当天留一条全天「学习日记」锚点。不要拿此工具建日程。",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -296,13 +303,13 @@ export const TOOL_DEFINITIONS = [
           type: "string",
           description: "这一段写什么。用户的原话能直接用就直接用，别改写成一堆套话",
         },
-        source: { type: "string", description: "谁写的，例如 DSH / Kimi / 豆包，方便以后分辨" },
+        source: { type: "string", description: "必填，来源 AI 名称，例如 DSH / Kimi / 豆包，作为日记目录的一级节点" },
         day: {
           type: "string",
           description: "当天学习笔记省略此字段。补记可传昨天或 YYYY-MM-DD。",
         },
       },
-      required: ["content"],
+      required: ["content", "source"],
       additionalProperties: false,
     },
   },
@@ -448,8 +455,9 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
     }
     case "dayline_journal": {
       const content = typeof args.content === "string" ? args.content : "";
-      const source = typeof args.source === "string" ? args.source : "对话";
+      const source = typeof args.source === "string" ? args.source.trim() : "";
       if (!content.trim()) return text("content 不能为空", true);
+      if (!source) return text("source 不能为空，请传入来源 AI 名称，例如 DSH / Kimi / 豆包", true);
 
       const day = writeDate(args.day);
       if (day === null) return text("日期无效，未追加笔记，请确认日期", true);

@@ -1,4 +1,4 @@
-import { isValidElement, useEffect, useState, type ReactNode } from "react";
+import { isValidElement, useEffect, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { DaylineEvent } from "../../shared/types.ts";
@@ -24,6 +24,31 @@ export function headingId(text: string): string {
       .replace(/^-+|-+$/g, "")
       .slice(0, 48) || "section"
   );
+}
+
+interface HeadingItem {
+  level: number;
+  text: string;
+  id: string;
+}
+
+interface HeadingGroup {
+  source: HeadingItem;
+  chapters: HeadingItem[];
+}
+
+export function groupHeadings(headings: HeadingItem[]): HeadingGroup[] {
+  const groups: HeadingGroup[] = [];
+  for (const heading of headings) {
+    if (heading.level === 2) {
+      groups.push({ source: heading, chapters: [] });
+    } else if (groups.length > 0) {
+      groups[groups.length - 1].chapters.push(heading);
+    } else {
+      groups.push({ source: { ...heading, level: 2 }, chapters: [heading] });
+    }
+  }
+  return groups;
 }
 
 /**
@@ -206,8 +231,10 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
     : `${dateLabel(event.startMs)} ${fmtTime(event.startMs)}–${fmtTime(event.endMs)}`;
 
   /** 点目录跳到正文里对应的标题。滚的是正文容器，不是整个页面 */
+  const article = useRef<HTMLElement>(null);
   const jumpTo = (id: string) => {
-    const target = document.getElementById(id);
+    const target = Array.from(article.current?.querySelectorAll("h2,h3") ?? [])
+      .find((node) => node.id === id);
     if (!target) return;
     target.scrollIntoView({ behavior: "smooth", block: "start" });
     setActiveHeading(id);
@@ -217,7 +244,6 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
 
   const readable = previewContent(content, event.title);
   const charCount = readable.replace(/\s/g, "").length;
-  // 目录：只认 ## 和 ###，跳不跳转先不做——先让人看清这篇有多长
   const seen = new Map<string, number>();
   const headings = readable
     .split(/\r?\n/)
@@ -231,10 +257,20 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
       seen.set(base, count + 1);
       return { level: match[1].length, text, id: count === 0 ? base : `${base}-${count}` };
     });
+  const headingGroups = groupHeadings(headings);
+  const [collapsedSources, setCollapsedSources] = useState<Set<string>>(new Set());
+  const toggleSource = (id: string) => {
+    setCollapsedSources((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   return (
     <Modal
-      title="学习笔记"
+      title={event.source === "study-plan" ? "学习计划" : "学习笔记"}
       subtitle={`${event.title} · ${when}`}
       onClose={onClose}
       book
@@ -316,7 +352,19 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
           onChange={(e) => setContent(e.target.value)}
         />
       ) : exists ? (
-        <div className="flex h-full min-h-0">
+        <div className="flex h-full min-h-0 flex-col md:flex-row">
+          {headings.length > 0 && (
+            <select aria-label="章节目录" className="w-full shrink-0 border-b border-stone-200 p-2 md:hidden"
+              value={activeHeading ?? ""} onChange={e => jumpTo(e.target.value)}>
+              <option value="" disabled>章节目录</option>
+              {headingGroups.flatMap((group) => [
+                <option key={group.source.id} value={group.source.id}>▾ {group.source.text}</option>,
+                ...group.chapters.map((chapter) => (
+                  <option key={chapter.id} value={chapter.id}>　{chapter.text}</option>
+                )),
+              ])}
+            </select>
+          )}
           {/* 左：书脊。放日期、文件、字数、目录，不抢正文的注意力 */}
           <aside className="hidden w-56 shrink-0 overflow-y-auto border-r border-stone-200/80 bg-stone-50/70 px-4 py-5 md:block">
             <p className="text-[11px] uppercase tracking-wider text-stone-400">学习笔记</p>
@@ -334,31 +382,59 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
               </div>
             </dl>
 
-            {headings.length > 0 ? (
+            {headingGroups.length > 0 ? (
               <nav className="mt-5 border-t border-stone-200/80 pt-3">
                 <p className="mb-1.5 text-[11px] uppercase tracking-wider text-stone-400">目录</p>
-                <ul className="space-y-0.5">
-                  {headings.map((heading, index) => (
-                    <li key={`${heading.id}-${index}`}>
-                      <button
-                        type="button"
-                        title={heading.text}
-                        onClick={() => jumpTo(heading.id)}
-                        className={`block w-full truncate rounded px-1.5 py-1 text-left text-[11px] leading-5 transition ${activeHeading === heading.id ? "bg-white font-medium text-stone-900 shadow-sm" : "text-stone-600 hover:bg-white hover:text-stone-900"} ${
-                          heading.level === 3 ? "pl-4" : ""
-                        }`}
-                      >
-                        {heading.text}
-                      </button>
-                    </li>
-                  ))}
+                <ul className="space-y-1">
+                  {headingGroups.map((group) => {
+                    const collapsed = collapsedSources.has(group.source.id);
+                    return (
+                      <li key={group.source.id}>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label={collapsed ? `展开 ${group.source.text}` : `收起 ${group.source.text}`}
+                            aria-expanded={!collapsed}
+                            onClick={() => toggleSource(group.source.id)}
+                            className="h-5 w-5 shrink-0 rounded text-stone-400 hover:bg-white hover:text-stone-700"
+                          >
+                            {collapsed ? "›" : "⌄"}
+                          </button>
+                          <button
+                            type="button"
+                            title={group.source.text}
+                            onClick={() => jumpTo(group.source.id)}
+                            className={`min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-[11px] leading-5 transition ${activeHeading === group.source.id ? "bg-white font-medium text-stone-900 shadow-sm" : "text-stone-700 hover:bg-white hover:text-stone-900"}`}
+                          >
+                            {group.source.text}
+                          </button>
+                        </div>
+                        {!collapsed && group.chapters.length > 0 ? (
+                          <ul className="ml-6 mt-0.5 space-y-0.5 border-l border-stone-200 pl-2">
+                            {group.chapters.map((chapter) => (
+                              <li key={chapter.id}>
+                                <button
+                                  type="button"
+                                  title={chapter.text}
+                                  onClick={() => jumpTo(chapter.id)}
+                                  className={`block w-full truncate rounded px-1.5 py-1 text-left text-[11px] leading-5 transition ${activeHeading === chapter.id ? "bg-white font-medium text-stone-900 shadow-sm" : "text-stone-500 hover:bg-white hover:text-stone-900"}`}
+                                >
+                                  {chapter.text}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </li>
+                    );
+                  })}
                 </ul>
               </nav>
             ) : null}
           </aside>
 
           {/* 右：正文。行宽限制在 62 字符左右，长文才不累 */}
-          <article className="min-w-0 flex-1 overflow-y-auto bg-[#fdfcfa] px-6 py-6 md:px-10 md:py-8">
+          <article ref={article} className="min-w-0 flex-1 overflow-y-auto bg-[#fdfcfa] px-6 py-6 md:px-10 md:py-8">
             <div className="mx-auto max-w-[62ch]">
               <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
                 {readable}

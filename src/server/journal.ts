@@ -32,7 +32,7 @@ export function journalPath(dayKey: string): string {
 }
 
 const HEADER = (dayKey: string) =>
-  `# ${dayKey} 学习日记\n\n> 一天一个文件，按 AI 分块；只追加不覆盖。\n`;
+  `# ${dayKey} 学习日记\n\n> 一天一个文件，按 AI 和时间分块；只追加不覆盖。\n`;
 
 export function readJournal(dayKey: string): string {
   const file = journalPath(dayKey);
@@ -60,6 +60,15 @@ export interface JournalResult {
   eventId: string | null;
 }
 
+/** 每次追加都留下时间小标题，避免不同对话的正文粘成一段备注。 */
+export function formatJournalEntry(nowMs: number, content: string): string {
+  return `### ${clock(nowMs)} 学习记录\n\n${content.trim()}`;
+}
+
+function cleanSource(value: string): string {
+  return value.replace(/[\r\n]+/g, " ").replace(/^#+\s*/, "").trim().slice(0, 40) || "对话";
+}
+
 /**
  * 把新内容塞进 `## <来源>` 这一块的末尾；没有这一块就新建。
  *
@@ -76,19 +85,20 @@ export function appendJournal(entry: JournalEntry): JournalResult {
   const content = entry.content.trim();
   if (!content) throw new Error("内容不能为空");
 
-  const source = (entry.source ?? "对话").trim() || "对话";
+  const source = cleanSource(entry.source ?? "对话");
   const heading = `## ${source}`;
+  const formatted = formatJournalEntry(now, content);
 
   const file = journalPath(dayKey);
   fs.mkdirSync(path.dirname(file), { recursive: true });
 
   const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : HEADER(dayKey);
-  fs.writeFileSync(file, insertIntoBlock(current, heading, content), "utf8");
+  fs.writeFileSync(file, insertIntoBlock(current, heading, formatted), "utf8");
 
   // 日历上留一个全天事件当"锚点"，一天只有一条，反复写不会变多
-  const eventId = ensureJournalEvent(dayKey, file, content);
+  const eventId = ensureJournalEvent(dayKey, file);
 
-  return { dayKey, file, appended: `${heading}\n\n${content}`, eventId };
+  return { dayKey, file, appended: `${heading}\n\n${formatted}`, eventId };
 }
 
 /** 纯字符串操作，方便单独测 */
@@ -121,13 +131,14 @@ export function findJournalEvent(dayKey: string) {
 }
 
 /**
- * 这一天的「学习日记」事件：第一次写日记时建，之后只更新备注里的摘要。
+ * 这一天的「学习日记」事件：第一次写日记时建，之后只维护 Markdown 文件入口。
  * 不动时间、不动状态——你可能已经点过完成。
  */
-function ensureJournalEvent(dayKey: string, file: string, latest: string): string {
+function ensureJournalEvent(dayKey: string, file: string): string {
   const existing = findJournalEvent(dayKey);
   if (existing) {
-    store.updateEvent(existing.id, { notes: summarise(latest) });
+    // 正文只保存在 Markdown。事件本身是入口，不重复塞一段容易误解的摘要。
+    store.updateEvent(existing.id, { notes: "" });
     return existing.id;
   }
 
@@ -140,7 +151,7 @@ function ensureJournalEvent(dayKey: string, file: string, latest: string): strin
     endMs: start,
     allDay: true,
     dayKey,
-    notes: summarise(latest),
+    notes: "",
     status: "planned" as const,
     source: "journal",
     sourceRef: path.basename(file),
@@ -157,7 +168,3 @@ function ensureJournalEvent(dayKey: string, file: string, latest: string): strin
   return event.id;
 }
 
-function summarise(content: string): string {
-  const line = content.replace(/\s+/g, " ").trim();
-  return line.length > 60 ? `${line.slice(0, 60)}…` : line;
-}
