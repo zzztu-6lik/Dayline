@@ -1,30 +1,12 @@
-import { isValidElement, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { DaylineEvent } from "../../shared/types.ts";
+import { headingsOf, journalHeadings, sourceKey } from "../../shared/journalMarkdown.ts";
 import { dateLabel, fmtTime } from "../../shared/datetime.ts";
 import { api } from "../lib/api.ts";
 import { Modal } from "./Modal.tsx";
 import { NoteIcon } from "./icons.tsx";
-
-/** 从 React 子节点里抠出纯文本（标题里可能含代码、加粗） */
-function toText(node: ReactNode): string {
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(toText).join("");
-  if (isValidElement(node)) return toText((node.props as { children?: ReactNode }).children);
-  return "";
-}
-
-/** 标题 → 锚点 id。中文原样留着，标点和空格折成短横线 */
-export function headingId(text: string): string {
-  return (
-    text
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 48) || "section"
-  );
-}
 
 interface HeadingItem {
   level: number;
@@ -37,57 +19,52 @@ interface HeadingGroup {
   chapters: HeadingItem[];
 }
 
-export function groupHeadings(headings: HeadingItem[]): HeadingGroup[] {
-  const groups: HeadingGroup[] = [];
-  for (const heading of headings) {
-    if (heading.level === 2) {
-      groups.push({ source: heading, chapters: [] });
-    } else if (groups.length > 0) {
-      groups[groups.length - 1].chapters.push(heading);
+export function noteOutline(markdown: string, journal: boolean): HeadingGroup[] {
+  const items = journal ? journalHeadings(markdown) : headingsOf(markdown);
+  const groups = new Map<string, HeadingGroup>();
+  let current: HeadingGroup | undefined;
+  for (const [i, h] of items.entries()) {
+    if (h.level < 2 || h.level > (journal ? 4 : 3) || !h.text) continue;
+    if (journal && h.level > 2 && /^\d{1,2}:\d{2}\s+学习记录$/.test(h.text)) continue;
+    const heading = { level: h.level, text: h.text, id: "section-" + h.start };
+    if (journal && !markdown.slice(h.end, items[i + 1]?.start).trim() &&
+        (!items[i + 1] || items[i + 1].level <= h.level)) {
+      if (h.level === 2) current = undefined;
+      continue;
+    }
+    if (h.level === 2 || !current) {
+      const key = journal && h.level === 2 ? sourceKey(h.text) : heading.id;
+      current = groups.get(key) ?? { source: heading, chapters: [] };
+      groups.set(key, current);
     } else {
-      groups.push({ source: { ...heading, level: 2 }, chapters: [heading] });
+      current.chapters.push(heading);
     }
   }
-  return groups;
+  return [...groups.values()];
 }
 
-/**
- * 去掉行内 markdown 标记，只留人看得懂的文字。
- *
- * 目录的标题和 id 都要用这个结果：标题里带 `代码` 或 **加粗** 时，
- * 渲染后的文本和源码长得不一样，两边算出来的 id 会对不上，
- * 点了目录就跳不过去（真实踩过的坑）。
- */
-export function stripInlineMarkdown(text: string): string {
-  return text
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__)(.+?)\1/g, "$2")
-    .replace(/(\*|_)(.+?)\1/g, "$2")
-    .replace(/~~(.+?)~~/g, "$1")
-    .replace(/`/g, "")
-    .trim();
-}
-
-const components: Components = {
+export const components: Components = {
   h1: ({ children }) => (
     <h1 className="mb-4 mt-1 text-[22px] font-semibold tracking-tight text-stone-900">{children}</h1>
   ),
-  h2: ({ children }) => (
+  h2: ({ node, children }) => (
     <h2
-      id={headingId(toText(children))}
+      id={"section-" + node?.position?.start.offset}
       className="mb-2 mt-7 scroll-mt-4 border-b border-stone-200/70 pb-1.5 text-[16px] font-semibold text-stone-900"
     >
       {children}
     </h2>
   ),
-  h3: ({ children }) => (
+  h3: ({ node, children }) => (
     <h3
-      id={headingId(toText(children))}
+      id={"section-" + node?.position?.start.offset}
       className="mb-1.5 mt-5 scroll-mt-4 text-[14px] font-semibold text-stone-800"
     >
       {children}
     </h3>
+  ),
+  h4: ({ node, children }) => (
+    <h4 id={"section-" + node?.position?.start.offset} className="mt-4 scroll-mt-4 text-sm font-semibold">{children}</h4>
   ),
   p: ({ children }) => <p className="my-3 text-[14px] leading-[1.85] text-stone-700">{children}</p>,
   ul: ({ children }) => (
@@ -233,8 +210,7 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
   /** 点目录跳到正文里对应的标题。滚的是正文容器，不是整个页面 */
   const article = useRef<HTMLElement>(null);
   const jumpTo = (id: string) => {
-    const target = Array.from(article.current?.querySelectorAll("h2,h3") ?? [])
-      .find((node) => node.id === id);
+    const target = article.current?.querySelector("#" + id);
     if (!target) return;
     target.scrollIntoView({ behavior: "smooth", block: "start" });
     setActiveHeading(id);
@@ -244,20 +220,8 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
 
   const readable = previewContent(content, event.title);
   const charCount = readable.replace(/\s/g, "").length;
-  const seen = new Map<string, number>();
-  const headings = readable
-    .split(/\r?\n/)
-    .map((line) => line.match(/^(#{2,3})\s+(.+)$/))
-    .filter((match): match is RegExpMatchArray => match !== null)
-    .map((match) => {
-      const text = stripInlineMarkdown(match[2]);
-      const base = headingId(text);
-      // 同名标题会撞 id，加个序号区分
-      const count = seen.get(base) ?? 0;
-      seen.set(base, count + 1);
-      return { level: match[1].length, text, id: count === 0 ? base : `${base}-${count}` };
-    });
-  const headingGroups = groupHeadings(headings);
+  const journal = event.source === "journal" || !!fileName?.startsWith("journal/");
+  const headingGroups = useMemo(() => noteOutline(readable, journal), [readable, journal]);
   const [collapsedSources, setCollapsedSources] = useState<Set<string>>(new Set());
   const toggleSource = (id: string) => {
     setCollapsedSources((current) => {
@@ -270,7 +234,7 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
 
   return (
     <Modal
-      title={event.source === "study-plan" ? "学习计划" : "学习笔记"}
+      title={journal ? "学习日记" : event.source === "study-plan" ? "学习计划" : "学习笔记"}
       subtitle={`${event.title} · ${when}`}
       onClose={onClose}
       book
@@ -300,7 +264,7 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
           </div>
           <div className="flex items-center gap-2">
             {fileName ? (
-              <span className="hidden text-[11px] text-stone-400 sm:block">notes/{fileName}</span>
+              <span className="hidden text-[11px] text-stone-400 sm:block">{journal ? fileName : "notes/" + fileName}</span>
             ) : null}
             {editing ? (
               <button type="button" className="btn btn-dark" onClick={save} disabled={busy}>
@@ -353,12 +317,12 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
         />
       ) : exists ? (
         <div className="flex h-full min-h-0 flex-col md:flex-row">
-          {headings.length > 0 && (
+          {headingGroups.length > 0 && (
             <select aria-label="章节目录" className="w-full shrink-0 border-b border-stone-200 p-2 md:hidden"
               value={activeHeading ?? ""} onChange={e => jumpTo(e.target.value)}>
               <option value="" disabled>章节目录</option>
               {headingGroups.flatMap((group) => [
-                <option key={group.source.id} value={group.source.id}>▾ {group.source.text}</option>,
+                <option key={group.source.id} value={group.source.id}>{group.source.text}</option>,
                 ...group.chapters.map((chapter) => (
                   <option key={chapter.id} value={chapter.id}>　{chapter.text}</option>
                 )),
@@ -391,15 +355,19 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
                     return (
                       <li key={group.source.id}>
                         <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            aria-label={collapsed ? `展开 ${group.source.text}` : `收起 ${group.source.text}`}
-                            aria-expanded={!collapsed}
-                            onClick={() => toggleSource(group.source.id)}
-                            className="h-5 w-5 shrink-0 rounded text-stone-400 hover:bg-white hover:text-stone-700"
-                          >
-                            {collapsed ? "›" : "⌄"}
-                          </button>
+                          {group.chapters.length > 0 ? (
+                            <button
+                              type="button"
+                              aria-label={collapsed ? `展开 ${group.source.text}` : `收起 ${group.source.text}`}
+                              aria-expanded={!collapsed}
+                              onClick={() => toggleSource(group.source.id)}
+                              className="h-5 w-5 shrink-0 rounded text-stone-400 hover:bg-white hover:text-stone-700"
+                            >
+                              {collapsed ? "›" : "⌄"}
+                            </button>
+                          ) : (
+                            <span className="h-5 w-5 shrink-0" aria-hidden="true" />
+                          )}
                           <button
                             type="button"
                             title={group.source.text}
@@ -412,7 +380,7 @@ export function NoteModal({ event, onClose, onChanged }: Props) {
                         {!collapsed && group.chapters.length > 0 ? (
                           <ul className="ml-6 mt-0.5 space-y-0.5 border-l border-stone-200 pl-2">
                             {group.chapters.map((chapter) => (
-                              <li key={chapter.id}>
+                              <li key={chapter.id} className={chapter.level === 4 ? "pl-3" : undefined}>
                                 <button
                                   type="button"
                                   title={chapter.text}

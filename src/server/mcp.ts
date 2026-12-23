@@ -178,7 +178,7 @@ const { version } = createRequire(import.meta.url)("../../package.json") as { ve
 const planRule = "生成或补充学习计划时，即使已保存项目计划文件，也要同步到 Dayline，除非用户只要草稿或本地文件。首次传完整 Markdown，补充只传新增章节。学习计划必须使用此工具，不要写入普通日程或学习日记。";
 const instructions = [
   "所有工作区统一使用 Dayline MCP。学习计划调用 dayline_study_plan。" + planRule + "分别报告项目和日历保存结果。",
-  "学习回顾用 dayline_journal 追加，必须传 source 标明是哪一个 AI，当天省略 day。日记只写已经完成的学习、复盘和心得，不要把明天计划、学习计划或睡前阅读安排写进日记。指定事件笔记用 dayline_write_note，先确认真实事件 ID。",
+  "仅当用户明确要求生成或追加学习日记、记录学习笔记时才调用 dayline_journal。讲解、复盘对话、生成读物本身不授权写入。source 填当前客户端固定名称，当天省略 day。指定事件笔记用 dayline_write_note，先确认真实事件 ID。",
   "单条安排用 dayline_add_event，多条一次用 dayline_add_events。保留常用相对日期，未给时间用全天。首次传地点备注，准点提醒传 0，未要求提醒则省略。",
   "冲突或相似时列出候选，等用户决定再用 dayline_resolve_conflict。暂停后只续交未处理项。",
   "仅按需查询。周查询直接用 dayline_week，区间用 dayline_list_events，包含首尾日期。无需例行预查今天或健康检查。",
@@ -295,13 +295,13 @@ export const TOOL_DEFINITIONS = [
   {
     name: "dayline_journal",
     description:
-      "把已经完成的学习、复盘或心得追加进当天的学习日记（一天一个 .md，只追加不覆盖）。必须传 source 标明来源 AI。只记录过去发生的内容，不要写明天计划、学习计划或睡前阅读安排，那些必须调用 dayline_study_plan。每次追加会按 AI 来源和时间生成 Markdown 小节，并在日历当天留一条全天「学习日记」锚点。不要拿此工具建日程。",
+      "仅在用户明确要求写入学习日记或追加学习笔记时调用。每日日记按 source 查找已有来源并追加，没有才新建分组。提供读物或讨论学习内容时不自动写入。计划使用 dayline_study_plan。",
     inputSchema: {
       type: "object" as const,
       properties: {
         content: {
           type: "string",
-          description: "这一段写什么。用户的原话能直接用就直接用，别改写成一堆套话",
+          description: journal.journalRule,
         },
         source: { type: "string", description: "必填，来源 AI 名称，例如 DSH / Kimi / 豆包，作为日记目录的一级节点" },
         day: {
@@ -461,10 +461,12 @@ export async function runTool(name: string, args: Record<string, unknown>): Prom
 
       const day = writeDate(args.day);
       if (day === null) return text("日期无效，未追加笔记，请确认日期", true);
+      const formatError = journal.journalFormatError(content, source);
+      if (formatError) return text(formatError, true);
       const result = journal.appendJournal({ content, source, dayKey: dayKeyOf(day) });
       const shown = result.file.split(/[\\/]/).slice(-3).join("/");
       return text(
-        `✅ 已追加到 ${shown}（${result.dayKey}）\n那天日历上有「学习日记」锚点，点它的笔记图标能看到当天全文。`,
+        `✅ 已追加到 ${shown}（${result.dayKey}）\n点击「学习日记」的笔记图标查看全文。`,
       );
     }
 

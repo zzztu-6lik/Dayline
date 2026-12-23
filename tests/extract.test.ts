@@ -95,10 +95,11 @@ describe("模型抽不出来时退回规则", () => {
 });
 
 describe("学习日记按 AI 分块", () => {
-  it("每次追加内容都有时间小标题", async () => {
+  it("保留正文，文章和章节都在来源之下，不生成时间目录", async () => {
     const { formatJournalEntry } = await import("../src/server/journal.ts");
-    expect(formatJournalEntry(new Date(2026, 11, 21, 23, 5).getTime(), "完成 MCP 复盘"))
-      .toBe("### 23:05 学习记录\n\n完成 MCP 复盘");
+    expect(formatJournalEntry("完成 MCP 复盘")).toBe("完成 MCP 复盘");
+    expect(formatJournalEntry("# 标题\n## 章节\n内容")).toBe("### 标题\n#### 章节\n内容");
+    expect(formatJournalEntry("章节\n---\n内容")).toBe("### 章节\n内容");
   });
 
   it("同一来源写两次，堆在自己那一块里", async () => {
@@ -109,23 +110,30 @@ describe("学习日记按 AI 分块", () => {
     expect(twice.match(/## DSH/g)?.length).toBe(1);
   });
 
-  it("目录按 AI 分组，章节作为子项", async () => {
-    const { groupHeadings } = await import("../src/web/components/NoteModal.tsx");
-    expect(groupHeadings([
-      { level: 2, text: "DSH", id: "dsh" },
-      { level: 3, text: "15:00 学习记录", id: "dsh-1" },
-      { level: 3, text: "22:00 学习记录", id: "dsh-2" },
-      { level: 2, text: "Kimi", id: "kimi" },
-      { level: 3, text: "复盘", id: "kimi-1" },
-    ])).toEqual([
-      { source: { level: 2, text: "DSH", id: "dsh" }, chapters: [
-        { level: 3, text: "15:00 学习记录", id: "dsh-1" },
-        { level: 3, text: "22:00 学习记录", id: "dsh-2" },
-      ] },
-      { source: { level: 2, text: "Kimi", id: "kimi" }, chapters: [
-        { level: 3, text: "复盘", id: "kimi-1" },
-      ] },
+  it("重复来源回到原组，空来源和示例不进入目录，重名章节各自对应实际渲染的标题", async () => {
+    const { noteOutline, components } = await import("../src/web/components/NoteModal.tsx");
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { default: Markdown } = await import("react-markdown");
+    const doc = ["## DSH", "## codex", "## 第二晚：目录", "### 复盘", "内容",
+      "```md", "## Kimi", "### 15:42 学习记录", "```", "## DSH", "### 复盘", "练习",
+      "## CODEX", "### 16:20 学习记录", "旧记录", "### 复盘", "总结", "## 空白"].join("\n");
+    const groups = noteOutline(doc, true);
+    expect(groups.map(g => [g.source.text, ...g.chapters.map(c => c.text)])).toEqual([
+      ["codex", "第二晚：目录", "复盘", "复盘"], ["DSH", "复盘"],
     ]);
+    const html = renderToStaticMarkup(createElement(Markdown, { components }, doc));
+    const ids = groups.flatMap(g => [g.source, ...g.chapters]).map(h => h.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(html.split('id="' + id + '"')).toHaveLength(2);
+  });
+
+  it("跨来源追加忽略代码和引用，匹配大小写并兼容 Windows 换行", async () => {
+    const { insertIntoBlock } = await import("../src/server/journal.ts");
+    const sample = "## 一个来源\r\n~~~md\r\n## DSH\r\n~~~\r\n> ## DSH";
+    const once = insertIntoBlock(sample, "## DSH", "旧内容");
+    const next = insertIntoBlock(once + "\n## 其他\n内容", "## dsh", "新内容");
+    expect(next).toBe(sample + "\n\n## DSH\n\n旧内容\n\n新内容\n\n## 其他\n内容");
   });
 
   it("不同来源各占一块，互不覆盖", async () => {
@@ -147,17 +155,11 @@ describe("学习日记按 AI 分块", () => {
 });
 
 describe("笔记目录的标题清洗", () => {
-  it("去掉行内代码和加粗标记", async () => {
-    const { stripInlineMarkdown, headingId } = await import("../src/web/components/NoteModal.tsx");
-    expect(stripInlineMarkdown("【易】场景 1：`a, b = b, a` 为什么不用临时变量")).toBe(
-      "【易】场景 1：a, b = b, a 为什么不用临时变量",
-    );
-    expect(stripInlineMarkdown("**重点**：~~旧~~ 内容")).toBe("重点：旧 内容");
-    expect(stripInlineMarkdown("看 [文档](https://x.y) 那里")).toBe("看 文档 那里");
-    // 目录 id 必须和渲染后的纯文本算出来的一致
-    // 目录 id 必须和渲染后的纯文本算出来的一致（只差下划线时，id 也应当只差下划线）
-    expect(headingId(stripInlineMarkdown("`_coerce` 为什么"))).toBe(headingId("_coerce 为什么"));
-    expect(headingId(stripInlineMarkdown("`a, b` 为什么"))).toBe(headingId("a, b 为什么"));
+  it("按实际 Markdown 解析代码、强调与链接，普通笔记不合并同名标题", async () => {
+    const { noteOutline } = await import("../src/web/components/NoteModal.tsx");
+    const groups = noteOutline("## **重点**\n### 看 [文档](https://x.y) 和 `_coerce`\n## 重点", false);
+    expect(groups.map(g => g.source.text)).toEqual(["重点", "重点"]);
+    expect(groups[0].chapters[0].text).toBe("看 文档 和 _coerce");
   });
 });
 

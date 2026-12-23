@@ -1,3 +1,4 @@
+import { headingsOf, journalHeadings, sourceKey } from "../shared/journalMarkdown.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,16 +33,11 @@ export function journalPath(dayKey: string): string {
 }
 
 const HEADER = (dayKey: string) =>
-  `# ${dayKey} 学习日记\n\n> 一天一个文件，按 AI 和时间分块；只追加不覆盖。\n`;
+  `# ${dayKey} 学习日记\n\n> 一天一个文件，按来源和主题分组；只追加不覆盖。\n`;
 
 export function readJournal(dayKey: string): string {
   const file = journalPath(dayKey);
   return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
-}
-
-function clock(nowMs: number): string {
-  const d = new Date(nowMs);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 export interface JournalEntry {
@@ -60,9 +56,33 @@ export interface JournalResult {
   eventId: string | null;
 }
 
-/** 每次追加都留下时间小标题，避免不同对话的正文粘成一段备注。 */
-export function formatJournalEntry(nowMs: number, content: string): string {
-  return `### ${clock(nowMs)} 学习记录\n\n${content.trim()}`;
+export const journalRule = "提交本次新增的完整 Markdown 正文，保留学习过程、问题和验证结果，勿压缩为摘要或只传路径。不要重复来源标题。满 300 个非空白字符时至少分两章，每章用独立一行的 ### 主题，下一行写正文。";
+
+/** 仅约束 AI 新提交的内容，旧日记和手动编辑不受影响。 */
+export function journalFormatError(content: string, source: string): string | null {
+  if (Array.from(content.replace(/\s/g, "")).length < 300) return null;
+  const headings = headingsOf(content);
+  const chapters = headings.filter((h, i) =>
+    h.text && sourceKey(h.text) !== sourceKey(source) &&
+    content.slice(h.end, headings[i + 1]?.start).trim()
+  );
+  if (chapters.length >= 2) return null;
+  return "未写入。请保留全文并按主题分章，再调用 dayline_journal。格式示例：\n### 字段校验\n说明遇到的问题和解决过程。\n\n### 测试验证\n记录实际结果和未解决的问题。";
+}
+
+/** 来源独占二级标题。保持正文层次，示例、代码和普通段落按原文保存。 */
+export function formatJournalEntry(content: string): string {
+  let body = content.trim();
+  const headings = headingsOf(body);
+  const shift = 3 - Math.min(3, ...headings.map(h => h.level));
+  for (const { start, end, level } of headings.reverse()) {
+    const original = body.slice(start, end);
+    const depth = Math.min(6, level + shift);
+    if (level === depth) continue;
+    const title = original.replace(/^#{1,6}[ \t]*/, "").replace(/\r?\n {0,3}[=-]+[ \t]*$/, "");
+    body = body.slice(0, start) + "#".repeat(depth) + " " + title + body.slice(end);
+  }
+  return body;
 }
 
 function cleanSource(value: string): string {
@@ -87,7 +107,7 @@ export function appendJournal(entry: JournalEntry): JournalResult {
 
   const source = cleanSource(entry.source ?? "对话");
   const heading = `## ${source}`;
-  const formatted = formatJournalEntry(now, content);
+  const formatted = formatJournalEntry(content);
 
   const file = journalPath(dayKey);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -103,22 +123,13 @@ export function appendJournal(entry: JournalEntry): JournalResult {
 
 /** 纯字符串操作，方便单独测 */
 export function insertIntoBlock(text: string, heading: string, content: string): string {
-  const marker = `\n${heading}\n`;
-  const at = text.indexOf(marker);
-
-  if (at === -1) {
-    return `${text.replace(/\s+$/, "")}\n\n${heading}\n\n${content}\n`;
-  }
-
-  // 这一块的结尾 = 下一个 `## ` 标题之前
-  const bodyStart = at + marker.length;
-  const rest = text.slice(bodyStart);
-  const nextHeading = rest.search(/\n## /);
-  const bodyEnd = nextHeading === -1 ? text.length : bodyStart + nextHeading + 1;
-
-  const before = text.slice(0, bodyEnd).replace(/\s+$/, "");
-  const after = text.slice(bodyEnd);
-  return `${before}\n\n${content}\n${after}`;
+  const sources = journalHeadings(text).filter(h => h.level === 2);
+  const key = sourceKey(heading.slice(3));
+  const index = sources.findIndex(h => sourceKey(h.text) === key);
+  const end = index < 0 ? text.length : sources[index + 1]?.start ?? text.length;
+  const before = text.slice(0, end).trimEnd();
+  const block = index < 0 ? heading + "\n\n" + content : content;
+  return before + "\n\n" + block + "\n" + (end < text.length ? "\n" + text.slice(end) : "");
 }
 
 const JOURNAL_TAG = "学习";

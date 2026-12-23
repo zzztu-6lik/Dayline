@@ -60,13 +60,23 @@ it("discovers MCP tools and reads a Sunday write through stdio", async () => {
     });
     expect(wrongTool.isError).toBe(true);
     expect(JSON.stringify(wrongTool.content)).toContain("dayline_study_plan");
-    for (const content of ["学习事务", "验证回滚"]) {
+    const summary = "①字段归属校验②迁移".repeat(90);
+    for (const content of [summary, "字".repeat(300), "### 总结\n" + summary + "\n~~~\n### 示例\n~~~\n### 空标题"]) {
+      const rejected = await client.callTool({ name: "dayline_journal", arguments: { content, source: "DSH" } });
+      expect(rejected.isError).toBe(true);
+      expect(JSON.stringify(rejected.content)).toContain("未写入");
+    }
+    const full = "### 校验\n" + "测试".repeat(160) + "\n\n### 迁移\n保留全部记录";
+    for (const content of ["学习事务", "验证回滚", "短".repeat(299), full]) {
       const note = await client.callTool({ name: "dayline_journal", arguments: { content, source: "test" } });
       expect(note.isError).toBeFalsy();
     }
     const journal = readFileSync(join(cwd, dayKeyOf(now.getTime()) + ".md"), "utf8");
     expect(journal).toContain("学习事务");
     expect(journal).toContain("验证回滚");
+    expect(journal).toContain(full);
+    expect(journal).not.toContain("## DSH");
+    expect(journal).not.toContain(summary);
     const week = await client.callTool({ name: "dayline_week", arguments: { week: "next" } });
     expect(JSON.stringify(week.content)).toContain("周日考试");
     expect(JSON.stringify(week.content)).toContain("共 1 件事");
